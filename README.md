@@ -70,11 +70,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 The application output is `dist\app\SurfaceFanControl.exe`. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
 
-To build the installer package:
+Installer packaging additionally requires Inno Setup 6 or 7. The script searches common installation locations and `PATH`; use `-CompilerPath` to specify another `ISCC.exe` location.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
 ```
+
+This produces `dist\SurfaceFan-0.7.0-Setup-x64.exe` with the default version.
 
 Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
 
