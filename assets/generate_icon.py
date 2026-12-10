@@ -6,6 +6,7 @@ No downloaded artwork, fonts, or brand marks are used.
 """
 
 from pathlib import Path
+import math
 import struct
 from io import BytesIO
 from PIL import Image, ImageDraw
@@ -14,21 +15,21 @@ ROOT = Path(__file__).resolve().parent
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 SCALE = 4
 EDGE = 256 * SCALE
-START = (120, 104)
+START = (140, 111)
 CURVES = (
-    ((105, 94), (99, 77), (108, 62)),
-    ((116, 47), (137, 43), (151, 54)),
-    ((170, 69), (165, 88), (146, 101)),
-    ((141, 105), (138, 110), (137, 115)),
-    ((132, 108), (126, 105), (120, 104)),
+    ((158, 100), (177, 80), (172, 60)),
+    ((203, 73), (220, 108), (210, 135)),
+    ((202, 158), (178, 161), (159, 148)),
+    ((149, 142), (141, 135), (136, 133)),
+    ((147, 130), (149, 118), (140, 111)),
 )
 
 
 def rotated(point, turns):
     x, y = point[0] - 128, point[1] - 128
-    for _ in range(turns):
-        x, y = -y, x
-    return (128 + x, 128 + y)
+    angle = turns * 2 * math.pi / 3
+    return (128 + x * math.cos(angle) - y * math.sin(angle),
+            128 + x * math.sin(angle) + y * math.cos(angle))
 
 
 def blade_polygon(turns):
@@ -46,47 +47,25 @@ def blade_polygon(turns):
 
 
 def render():
-    mask = Image.new("L", (EDGE, EDGE))
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (8*SCALE, 8*SCALE, 248*SCALE-1, 248*SCALE-1), 52*SCALE, fill=255)
-    gradient = Image.new("RGBA", (EDGE, EDGE))
-    pixels = gradient.load()
-    top, bottom = (15, 161, 219), (24, 87, 187)
-    for y in range(EDGE):
-        for x in range(EDGE):
-            t = min(1, max(0, (x + y) / (2 * (EDGE - 1))))
-            pixels[x, y] = tuple(round(top[i]*(1-t) + bottom[i]*t) for i in range(3)) + (255,)
-    gradient.putalpha(mask)
-    # A restrained inset edge keeps the tile distinct on both light and dark surfaces.
-    edge = Image.new("RGBA", (EDGE, EDGE))
-    ImageDraw.Draw(edge).rounded_rectangle((9*SCALE, 9*SCALE, 247*SCALE-1, 247*SCALE-1),
-                           51*SCALE, outline=(255,255,255,45), width=SCALE)
-    gradient = Image.alpha_composite(gradient, edge)
-    draw = ImageDraw.Draw(gradient)
-    for turns in range(4):
-        draw.polygon(blade_polygon(turns), fill=(255,255,255,255))
-    draw.ellipse((109*SCALE,109*SCALE,147*SCALE,147*SCALE), fill=(255,255,255,255))
-    draw.ellipse((122*SCALE,122*SCALE,134*SCALE,134*SCALE), fill=(22,113,198,255))
-    return gradient
+    image = Image.new("RGBA", (EDGE, EDGE))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((8*SCALE,8*SCALE,248*SCALE-1,248*SCALE-1),
+                           52*SCALE, fill=(21,28,36,255))
+    for turns in range(3):
+        draw.polygon(blade_polygon(turns), fill=(105,219,188,255))
+    draw.ellipse((120*SCALE,120*SCALE,136*SCALE,136*SCALE), fill=(105,219,188,255))
+    return image
 
 
 def svg():
-    path = "M120 104 " + " ".join("C" + " ".join(f"{x} {y}" for x,y in segment)
+    path = "M140 111 " + " ".join("C" + " ".join(f"{x} {y}" for x,y in segment)
                                     for segment in CURVES) + " Z"
-    blades = "\n".join(f'  <path d="{path}" transform="rotate({angle} 128 128)" fill="#fff"/>'
-                       for angle in (0, 90, 180, 270))
+    blades = "\n".join(f'  <path d="{path}" transform="rotate({angle} 128 128)" fill="#69dbbc"/>'
+                       for angle in (0, 120, 240))
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Surface Fan">
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#0fa1db"/>
-      <stop offset="1" stop-color="#1857bb"/>
-    </linearGradient>
-  </defs>
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#tile)"/>
-  <rect x="9" y="9" width="238" height="238" rx="51" fill="none" stroke="#fff" stroke-opacity=".176"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#151c24"/>
 {blades}
-  <circle cx="128" cy="128" r="19" fill="#fff"/>
-  <circle cx="128" cy="128" r="6" fill="#1671c6"/>
+  <circle cx="128" cy="128" r="8" fill="#69dbbc"/>
 </svg>
 '''
 

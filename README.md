@@ -2,33 +2,37 @@
 
 <img src="assets/surface-fan-256.png" alt="Surface Fan icon" width="80" height="80">
 
-Experimental per-fan controls for Surface devices on Windows. **v0.8.0 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
+Experimental per-fan controls for Surface devices on Windows. **v0.9.0 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
 
-**[Download v0.8.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.8.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
+**[Download v0.9.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.9.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
 
 GitHub's `/releases/latest` link may omit prereleases. Use the versioned download link above.
 
 ## 한국어 빠른 시작
 
-1. [v0.8.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.8.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
+1. [v0.9.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.9.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
 2. 앱 실행에는 관리자 권한이 필요합니다. 현재 배포 파일은 코드 서명이 없는 실험 버전입니다.
-3. 팬마다 **자동**을 켜면 최소 RPM 요청을 해제합니다. 자동을 끄면 **0~100 슬라이더**를 사용할 수 있습니다. 표시된 실제 RPM을 함께 확인하세요.
+3. 팬마다 **자동**을 켜면 최소 RPM 요청을 해제합니다. **수동**을 선택하면 **0~100 슬라이더**를 사용할 수 있습니다. 표시된 실제 RPM을 함께 확인하세요.
 4. **0 / 정지 요청**은 정지를 시도하는 기능입니다. 저속·정지는 보장되지 않으며, 전환 순간에는 두 팬 모두 영향을 받습니다.
-5. **진단 정보 저장**으로 호환성 제보용 자료를 만들 수 있습니다. 지원하지 않는 기종에서도 이 기능을 사용할 수 있습니다. 파일은 자동 전송되지 않습니다.
-6. X 버튼과 최소화는 트레이로 숨깁니다. 완전히 닫으려면 앱의 **앱 종료** 또는 트레이의 **종료**를 선택하세요. 자동 시작은 기본적으로 꺼져 있으며 체크해서 켤 수 있습니다.
-7. **업데이트 확인**은 공개 GitHub 릴리스를 확인합니다. 새 버전이 있으면 다운로드 페이지를 열 수 있으며, 자동 설치는 하지 않습니다.
+5. 설정 메뉴의 **진단 저장**으로 호환성 제보용 자료를 만들 수 있습니다. 지원하지 않는 기종에서도 이 기능을 사용할 수 있습니다. 파일은 자동 전송되지 않습니다.
+6. X 버튼과 최소화는 트레이로 숨깁니다. 완전히 닫으려면 설정 메뉴 또는 트레이의 **종료**를 선택하세요. 자동 시작은 기본적으로 꺼져 있으며 체크해서 켤 수 있습니다.
+7. 설정 메뉴의 **업데이트 확인**은 공개 GitHub 릴리스를 확인합니다. 새 버전이 있으면 다운로드 페이지를 열 수 있으며, 자동 설치는 하지 않습니다.
 
 v0.7.0에서는 임의로 넣었던 **45°C 및 시작 온도 대비 +5°C 제한을 제거**했습니다. Surface 센서 온도는 참고용이며 CPU 코어 온도가 아닙니다. 이 앱은 팬의 기계적인 떨림이나 고장을 수리하지 않습니다.
 
+Compact dark interface with controls first. The preview uses sample readings.
+
+<img src="assets/ui-preview.png" alt="Surface Fan interface with sample readings" width="720">
+
 ## What the controls do
 
-- Each fan has its own **Automatic** checkbox and **0–100** slider.
+- Each fan has its own **Automatic / Manual** switch and **0–100** slider.
 - **Automatic** releases that fan's minimum-RPM request and leaves its operation to firmware.
 - **1–100** requests a minimum of `value × 110 RPM`: for example, 15 requests 1,650 RPM and 30 requests 3,300 RPM. The percentage is a UI scale, not PWM duty.
 - **0 / Stop request** attempts a low-speed transition and releases that fan's minimum request. It does not hold the fan off.
 - Actual RPM is displayed separately for each fan. A request is not a fixed-speed command or a speed ceiling; firmware can keep the fan faster.
 - Low-speed and stop transitions use a brief global fan-state change, so the other fan is also affected before both requested settings are reapplied.
-- **Both automatic** releases both requests. Closing the window or minimizing hides it in the tray and keeps fan control running. Use **Exit** in the tray menu or the app's exit button to restore the normal fan state, release both requests, and quit.
+- **Both automatic** releases both requests. Closing the window or minimizing hides it in the tray and keeps fan control running. Use **Exit** in the tray menu or the settings menu's Exit command to restore the normal fan state, release both requests, and quit.
 - Double-click the blue fan tray icon, or launch Surface Fan again, to reopen the existing window.
 - **Start with Windows** is opt-in. Because fan control requires administrator rights, it uses a task for the current user's sign-in rather than the ordinary Startup folder. It starts in the tray with both fans automatic; manual RPM settings are not restored at sign-in.
 - **Check for updates** checks this repository's public GitHub releases, including prereleases. It can open the new release page; it does not download or install updates automatically. Exit the app from the tray before running an updated installer.
@@ -85,7 +89,7 @@ Installer packaging additionally requires Inno Setup 6 or 7. The script searches
 powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
 ```
 
-This produces `dist\SurfaceFan-0.8.0-Setup-x64.exe` with the default version.
+This produces `dist\SurfaceFan-0.9.0-Setup-x64.exe` with the default version.
 
 Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
 
