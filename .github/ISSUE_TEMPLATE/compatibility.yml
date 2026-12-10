@@ -1,0 +1,46 @@
+name: Surface compatibility report
+description: Share read-only diagnostics for a Surface model or driver configuration.
+title: "[Compatibility] Surface model"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use the app's compatibility report. It does not send fan commands or change settings.
+        A matching report does not prove fan control works, and this issue does not enable unsupported hardware.
+        Do not include serial numbers, account names, computer names, private paths, or device instance IDs.
+  - type: input
+    id: model
+    attributes:
+      label: Surface model
+      description: Product model only; omit the serial number.
+      placeholder: Surface Laptop Studio 2
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      description: Version shown in the app or the downloaded release tag.
+      placeholder: v0.7.0
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Compatibility report
+      description: Paste the text produced by the app's read-only compatibility report.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: Observations (optional)
+      description: Describe the behavior you actually observed. Separate requested RPM from displayed RPM; leave blank if only collecting metadata.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reviewed the report and removed any personal information I added.
+          required: true

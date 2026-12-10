@@ -1,0 +1,93 @@
+# Surface Fan
+
+Experimental per-fan controls for Surface devices on Windows. **v0.7.0 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
+
+**[Download v0.7.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
+
+GitHub's `/releases/latest` link may omit prereleases. Use the versioned download link above.
+
+## 한국어 빠른 시작
+
+1. [v0.7.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
+2. 앱 실행에는 관리자 권한이 필요합니다. 현재 배포 파일은 코드 서명이 없는 실험 버전입니다.
+3. 팬마다 **자동**을 켜면 최소 RPM 요청을 해제합니다. 자동을 끄면 **0~100 슬라이더**를 사용할 수 있습니다. 표시된 실제 RPM을 함께 확인하세요.
+4. **0 / 정지 요청**은 정지를 시도하는 기능입니다. 저속·정지는 보장되지 않으며, 전환 순간에는 두 팬 모두 영향을 받습니다.
+5. **진단 정보 저장**으로 호환성 제보용 자료를 만들 수 있습니다. 지원하지 않는 기종에서도 이 기능을 사용할 수 있습니다. 파일은 자동 전송되지 않습니다.
+
+v0.7.0에서는 임의로 넣었던 **45°C 및 시작 온도 대비 +5°C 제한을 제거**했습니다. Surface 센서 온도는 참고용이며 CPU 코어 온도가 아닙니다. 이 앱은 팬의 기계적인 떨림이나 고장을 수리하지 않습니다.
+
+## What the controls do
+
+- Each fan has its own **Automatic** checkbox and **0–100** slider.
+- **Automatic** releases that fan's minimum-RPM request and leaves its operation to firmware.
+- **1–100** requests a minimum of `value × 110 RPM`: for example, 15 requests 1,650 RPM and 30 requests 3,300 RPM. The percentage is a UI scale, not PWM duty.
+- **0 / Stop request** attempts a low-speed transition and releases that fan's minimum request. It does not hold the fan off.
+- Actual RPM is displayed separately for each fan. A request is not a fixed-speed command or a speed ceiling; firmware can keep the fan faster.
+- Low-speed and stop transitions use a brief global fan-state change, so the other fan is also affected before both requested settings are reapplied.
+- **Both automatic** releases both requests. Closing normally restores the normal fan state and releases both requests. Minimizing keeps the app running; there is no tray icon or automatic-start registration.
+
+The app communicates through the installed Microsoft Surface Serial Hub driver. **PawnIO is not required.** It does not change CPU performance, Windows power profiles, or firmware temperature limits.
+
+## Compatibility
+
+| Configuration | Status |
+| --- | --- |
+| Surface Laptop Studio 2 with the exact driver below | Fan controls enabled after additional fan-response checks |
+| Other Surface models or different driver builds | Compatibility diagnostics only; fan controls remain unavailable |
+
+Validated driver: **SurfaceSerialHubDriver 9.165.4.0**
+
+```text
+SHA-256: A9FB214F925EBCFEFD4119D0B31741AB7B04EAE312E99D100891AF508D8A6D11
+```
+
+The app is a 64-bit Windows .NET Framework application and requires administrator permission to run. It is currently unsigned. Microsoft driver and firmware files are not included.
+
+Compatibility reports contain the product model, Windows version, process bitness, administrator status, and installed driver version/hash. They do not open the Surface device or send firmware commands. Serial numbers, usernames, computer names, personal paths, and device instance IDs are excluded. Review a report before posting it; saving one never uploads it automatically.
+
+## What has been observed
+
+Testing has been limited to one Surface Laptop Studio 2. Separate minimum-RPM requests were observed to raise one fan toward 3,300 RPM while the other remained near 3,000 RPM.
+
+Earlier experiments reached approximately 1,900–2,000 RPM after a global transition and also observed both fans stopping. **The later independent-control test did not reproduce low speed or stopping:** fan 1 remained near 3,000 RPM despite low/stop requests. Consequently, low-speed and stop controls remain experimental. A successful request transmission does not prove the requested RPM was reached. Fan numbers have not been mapped to physical left/right positions.
+
+The 11,000-RPM slider endpoint comes from the device's reported configuration; it has not been verified as an achievable physical speed. This app does not repair a rattling fan or another mechanical fault.
+
+## Temperature and recovery behavior
+
+v0.7.0 removes the app's arbitrary **45°C** and **baseline +5°C** restrictions and the associated forced 28% setting. Temperature readings are informational: the UI shows the highest available Surface sensor reading and its sensor number. These are not CPU core temperatures. If temperature reads fail, the UI reports that readings are unavailable and preserves the selected fan settings.
+
+A separate watchdog attempts to restore the normal fan state and request 3,000 RPM for both fans after abnormal app termination, roughly eight seconds without a heartbeat, or a transition lasting more than three seconds. Normal exit instead releases both minimum requests. The watchdog is a recovery mechanism, not a guarantee of cooling or successful hardware response. There is no application temperature cutoff in this release.
+
+## Build and test
+
+Run these commands from the repository root on Windows. The build uses the local .NET Framework C# compiler; no NuGet packages or separate .NET SDK are needed.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+.\test.ps1
+```
+
+The application output is `dist\app\SurfaceFanControl.exe`. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
+
+To build the installer package:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
+```
+
+Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
+
+## Helping add other Surface models
+
+The goal is broader Surface support, with model-specific evidence and explicit compatibility checks. A report from an unsupported model is useful even when fan control is unavailable.
+
+1. Save the app's compatibility report.
+2. Open a [compatibility issue](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml) with the product model, app version, and reviewed report.
+3. If you have observations, distinguish the requested RPM from the actual RPM and describe whether stopping or low speed persisted.
+
+Contributions to diagnostics, documentation, tests, and verified model-specific implementations are welcome. A compatibility report does not automatically enable a model, and support for every Surface generation is not promised. Share relevant source changes and summarized observations; exclude proprietary driver/firmware files and personal diagnostic logs.
+
+## License
+
+The authored application source is available under the [MIT License](LICENSE). This project is independent of Microsoft and is not an official Surface utility.

@@ -1,0 +1,11 @@
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist\app'))
+$ErrorActionPreference = 'Stop'
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+$output = (Resolve-Path -LiteralPath $OutputDirectory).Path
+$sources = @('SurfaceFanProtocolV2.cs','SurfaceFanControlV2.cs','SurfaceFanDiagnostics.cs','AssemblyInfo.cs') | ForEach-Object { Join-Path $PSScriptRoot ('src\' + $_) }
+& $compiler /nologo /target:winexe /platform:x64 ('/win32manifest:' + (Join-Path $PSScriptRoot 'src\SurfaceFanControl.manifest')) ('/out:' + (Join-Path $output 'SurfaceFanControl.exe')) /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Management.dll $sources
+if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
+if (Test-Path (Join-Path $PSScriptRoot 'README.md')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $output 'README.txt') -Force }
+if (Test-Path (Join-Path $PSScriptRoot 'LICENSE')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE') -Destination (Join-Path $output 'LICENSE.txt') -Force }
+Get-Item -LiteralPath (Join-Path $output 'SurfaceFanControl.exe')

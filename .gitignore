@@ -1,0 +1,6 @@
+/dist/
+*.user
+*.suo
+SurfaceFan-*.txt
+!README.txt
+!LICENSE.txt
