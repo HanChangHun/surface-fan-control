@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.7.1"
+  #define AppVersion "0.8.0"
 #endif
 #ifndef AppSource
   #define AppSource "..\dist\app"
@@ -50,11 +50,18 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 [CustomMessages]
 english.LaunchSurfaceFan=Launch Surface Fan (Windows administrator approval required)
 korean.LaunchSurfaceFan=Surface Fan 실행 (Windows 관리자 승인 필요)
-english.CloseBeforeUninstall=Close Surface Fan first so it can restore automatic fan control, then run Uninstall again.
-korean.CloseBeforeUninstall=팬 자동 제어로 복귀하도록 Surface Fan을 먼저 닫은 뒤 제거를 다시 실행하세요.
+english.CloseBeforeUninstall=Choose Exit in the Surface Fan tray menu to restore automatic fan control, then run Uninstall again. Closing the window only hides it.
+korean.CloseBeforeUninstall=Surface Fan 트레이 메뉴에서 '종료'를 선택한 뒤 제거를 다시 실행하세요. 창의 X 버튼은 트레이로 숨깁니다.
+english.StartupCleanupFailed=The startup registration could not be removed. Open Surface Fan, turn off Start with Windows, exit from the tray, then try uninstalling again.
+korean.StartupCleanupFailed=자동 시작 등록을 제거하지 못했습니다. 앱에서 자동 시작을 끄고 트레이의 '종료'를 선택한 뒤 제거를 다시 시도해 주세요.
+
+[Messages]
+english.SetupAppRunningError=%1 is running. Choose Exit in its tray menu, then click OK to continue. Closing the window only hides it.
+korean.SetupAppRunningError=%1이 실행 중입니다. 트레이 메뉴에서 '종료'를 선택한 뒤 확인을 누르세요. 창의 X 버튼은 트레이로 숨깁니다.
 
 [Files]
 Source: "{#AppSource}\SurfaceFanControl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSource}\SurfaceFanStartupCleanup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\surface-fan.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -67,8 +74,18 @@ Filename: "{app}\SurfaceFanControl.exe"; Description: "{cm:LaunchSurfaceFan}"; W
 
 [Code]
 function InitializeUninstall(): Boolean;
+var
+  CleanupResult: Integer;
 begin
   Result := not CheckForMutexes('Local\SurfaceFanControl-Session');
   if not Result then
+  begin
     MsgBox(CustomMessage('CloseBeforeUninstall'), mbInformation, MB_OK);
+    Exit;
+  end;
+  Result := Exec(ExpandConstant('{app}\SurfaceFanStartupCleanup.exe'), '', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, CleanupResult);
+  if Result then
+    Result := CleanupResult = 0;
+  if not Result then
+    MsgBox(CustomMessage('StartupCleanupFailed'), mbError, MB_OK);
 end;
