@@ -1,14 +1,16 @@
 # Surface Fan
 
-Experimental per-fan controls for Surface devices on Windows. **v0.7.0 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
+<img src="assets/surface-fan-256.png" alt="Surface Fan icon" width="80" height="80">
 
-**[Download v0.7.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
+Experimental per-fan controls for Surface devices on Windows. **v0.7.1 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
+
+**[Download v0.7.1](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.1)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
 
 GitHub's `/releases/latest` link may omit prereleases. Use the versioned download link above.
 
 ## 한국어 빠른 시작
 
-1. [v0.7.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
+1. [v0.7.1 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.1)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
 2. 앱 실행에는 관리자 권한이 필요합니다. 현재 배포 파일은 코드 서명이 없는 실험 버전입니다.
 3. 팬마다 **자동**을 켜면 최소 RPM 요청을 해제합니다. 자동을 끄면 **0~100 슬라이더**를 사용할 수 있습니다. 표시된 실제 RPM을 함께 확인하세요.
 4. **0 / 정지 요청**은 정지를 시도하는 기능입니다. 저속·정지는 보장되지 않으며, 전환 순간에는 두 팬 모두 영향을 받습니다.
@@ -70,13 +72,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 The application output is `dist\app\SurfaceFanControl.exe`. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
 
+The checked-in app icon is available as SVG, PNG and a multiresolution Windows ICO in `assets`. To regenerate it, run `python assets/generate_icon.py` with Pillow installed. Normal application builds use the existing ICO and do not require Python.
+
 Installer packaging additionally requires Inno Setup 6 or 7. The script searches common installation locations and `PATH`; use `-CompilerPath` to specify another `ISCC.exe` location.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
 ```
 
-This produces `dist\SurfaceFan-0.7.0-Setup-x64.exe` with the default version.
+This produces `dist\SurfaceFan-0.7.1-Setup-x64.exe` with the default version.
 
 Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
 

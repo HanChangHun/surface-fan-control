@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Surface Fan">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0fa1db"/>
+      <stop offset="1" stop-color="#1857bb"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#tile)"/>
+  <rect x="9" y="9" width="238" height="238" rx="51" fill="none" stroke="#fff" stroke-opacity=".176"/>
+  <path d="M120 104 C105 94 99 77 108 62 C116 47 137 43 151 54 C170 69 165 88 146 101 C141 105 138 110 137 115 C132 108 126 105 120 104 Z" transform="rotate(0 128 128)" fill="#fff"/>
+  <path d="M120 104 C105 94 99 77 108 62 C116 47 137 43 151 54 C170 69 165 88 146 101 C141 105 138 110 137 115 C132 108 126 105 120 104 Z" transform="rotate(90 128 128)" fill="#fff"/>
+  <path d="M120 104 C105 94 99 77 108 62 C116 47 137 43 151 54 C170 69 165 88 146 101 C141 105 138 110 137 115 C132 108 126 105 120 104 Z" transform="rotate(180 128 128)" fill="#fff"/>
+  <path d="M120 104 C105 94 99 77 108 62 C116 47 137 43 151 54 C170 69 165 88 146 101 C141 105 138 110 137 115 C132 108 126 105 120 104 Z" transform="rotate(270 128 128)" fill="#fff"/>
+  <circle cx="128" cy="128" r="19" fill="#fff"/>
+  <circle cx="128" cy="128" r="6" fill="#1671c6"/>
+</svg>

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.7.0"
+  #define AppVersion "0.7.1"
 #endif
 #ifndef AppSource
   #define AppSource "..\dist\app"
@@ -33,7 +33,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Surface Fan
-UninstallDisplayIcon={app}\SurfaceFanControl.exe
+UninstallDisplayIcon={app}\surface-fan.ico
+SetupIconFile=..\assets\surface-fan.ico
 AppMutex=Local\SurfaceFanControl-Session
 CloseApplications=no
 RestartApplications=no
@@ -54,11 +55,12 @@ korean.CloseBeforeUninstall=팬 자동 제어로 복귀하도록 Surface Fan을 
 
 [Files]
 Source: "{#AppSource}\SurfaceFanControl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSource}\surface-fan.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Surface Fan"; Filename: "{app}\SurfaceFanControl.exe"; WorkingDir: "{app}"; AppUserModelID: "HanChangHun.SurfaceFan"
+Name: "{autoprograms}\Surface Fan"; Filename: "{app}\SurfaceFanControl.exe"; WorkingDir: "{app}"; IconFilename: "{app}\surface-fan.ico"; AppUserModelID: "HanChangHun.SurfaceFan"
 
 [Run]
 Filename: "{app}\SurfaceFanControl.exe"; Description: "{cm:LaunchSurfaceFan}"; WorkingDir: "{app}"; Flags: postinstall shellexec skipifsilent unchecked

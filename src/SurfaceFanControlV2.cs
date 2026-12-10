@@ -124,7 +124,7 @@ internal sealed class ControlForm : Form {
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer(),debounce=new System.Windows.Forms.Timer();
     FanController controller;bool busy,verifying,closing,canClose,suppress,forceStop,faulted;int edits;readonly bool verify;
     internal ControlForm(bool test){
-        verify=test;Text="Surface Fan · 팬별 제어 v0.7";ClientSize=new Size(780,680);MinimumSize=new Size(796,719);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Malgun Gothic",10);BackColor=Color.FromArgb(245,247,251);
+        verify=test;Text="Surface Fan · 팬별 제어 v0.7.1";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);ClientSize=new Size(780,680);MinimumSize=new Size(796,719);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Malgun Gothic",10);BackColor=Color.FromArgb(245,247,251);
         Controls.Add(new Label{Text="Surface Fan",Font=new Font("Segoe UI",24,FontStyle.Bold),AutoSize=true,Location=new Point(25,15)});
         Controls.Add(new Label{Text="각 팬을 자동 또는 수동으로 설정하세요.",AutoSize=true,Location=new Point(28,67),ForeColor=Color.DimGray});
         for(int i=0;i<2;i++){int fan=i;panels[i].Location=new Point(25,105+i*185);panels[i].Enabled=false;Controls.Add(panels[i]);

@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppSource,
     [Parameter(Mandatory = $true)] [string] $OutputRoot,
-    [string] $Version = '0.7.0',
+    [string] $Version = '0.7.1',
     [string] $RepositoryUrl = 'https://github.com/HanChangHun/surface-fan-control',
     [string] $CompilerPath
 )
@@ -22,7 +22,7 @@ if (!$CompilerPath) {
 }
 if (!$CompilerPath -or !(Test-Path -LiteralPath $CompilerPath)) { throw 'Install Inno Setup 6 or 7, or pass -CompilerPath.' }
 $resolvedSource = (Resolve-Path -LiteralPath $AppSource).Path
-foreach ($requiredFile in @('SurfaceFanControl.exe','README.txt','LICENSE.txt')) {
+foreach ($requiredFile in @('SurfaceFanControl.exe','surface-fan.ico','README.txt','LICENSE.txt')) {
     if (!(Test-Path -LiteralPath (Join-Path $resolvedSource $requiredFile))) { throw "Missing app payload: $requiredFile" }
 }
 New-Item -ItemType Directory -Path $OutputRoot -Force | Out-Null
