@@ -10,18 +10,22 @@ using System.Windows.Forms;
 using Microsoft.Win32.SafeHandles;
 
 internal sealed class Reading {
-    internal int[] Rpm;internal bool[] Auto;internal int[] Percent;internal double Temperature;internal byte TemperatureSensor;internal string TemperatureDetails,TemperatureError;
+    internal int[] Rpm;internal bool[] Auto;internal int[] RequestedRpm;internal double Temperature;internal byte TemperatureSensor;internal string TemperatureDetails,TemperatureError;
 }
 internal sealed class FanController : IDisposable {
     internal static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     const string SessionMutex="Local\\SurfaceFanControl-Session";
     readonly object sync=new object();readonly SafeFileHandle device;
     readonly FanCeiling[] ceilings=new FanCeiling[2];
-    readonly bool[] automatic={true,true};readonly int[] percent={18,0};
+    readonly bool[] automatic={true,true};readonly int[] requestedRpm={4000,1000};
     EventWaitHandle ready,pulse,quit,recover;Process guard;
     bool heartbeatEnabled=true;
     ushort sensorMask;string lastTemperatureError;
     internal static int ToRpm(int value){return FanCeiling.RequestRpm(value);}
+    internal static string RequestDescription(bool auto,int rpm){
+        if(auto)return "자동";ToRpm(rpm);
+        return rpm==0?"정지 요청":rpm+" RPM 이하"+(FanCeiling.RequiresStop(rpm)?" (정지 요청)":"");
+    }
     internal static SafeFileHandle OpenVerified(){
         if(!DeviceGate.IsAdmin)throw new Exception("관리자 권한이 필요합니다.");string model="";
         using(var q=new ManagementObjectSearcher("SELECT Model FROM Win32_ComputerSystem"))using(var rows=q.Get())foreach(ManagementObject row in rows){model=Convert.ToString(row["Model"]);row.Dispose();}
@@ -59,19 +63,19 @@ internal sealed class FanController : IDisposable {
         if(forceStop)throw new NotSupportedException("두 팬 정지 전환은 상한 제어에서 지원하지 않습니다.");
         if(modes.Length!=2||values.Length!=2)throw new ArgumentException("Two fans required");
         // Validate every requested value before sending the first write.
-        for(int i=0;i<2;i++){ToRpm(values[i]);if(!modes[i]){if(i==0&&values[i]==0)throw new NotSupportedException("현재 정지 요청은 팬 2만 지원합니다.");ceilings[i].AcousticForPercent(values[i]);}}
+        for(int i=0;i<2;i++){ToRpm(values[i]);if(!modes[i]){if(i==0&&FanCeiling.RequiresStop(values[i]))throw new NotSupportedException("팬 1은 3,300 RPM 이상의 상한만 지원합니다.");ceilings[i].AcousticForRpm(values[i]);}}
         if(!Pulse())throw new Exception("복귀 감시가 종료됐습니다. 앱을 다시 실행해 주세요.");
         try{
-            FanCeilingWriter.Apply(modes,values,automatic,percent,delegate(byte fan,int value,bool auto){
+            FanCeilingWriter.Apply(modes,values,automatic,requestedRpm,delegate(byte fan,int value,bool auto){
                 FanProtocol.SetMinimum(device,fan,0);
-                float acoustic=auto?0:ceilings[fan-1].AcousticForPercent(value);
+                float acoustic=auto?0:ceilings[fan-1].AcousticForRpm(value);
                 FanProtocol.SetAcoustic(device,fan,acoustic);
                 if(auto)FanProtocol.VerifyAcousticReleased(device,fan);
                 else if(Math.Abs(FanProtocol.ReadAcoustic(device,fan)-acoustic)>0.02f)
                     throw new Exception("팬 상한 요청이 유지되지 않았습니다.");
             });
-            Array.Copy(modes,automatic,2);Array.Copy(values,percent,2);
-            Log("상한 요청 전송: 팬1="+(modes[0]?"자동":ToRpm(values[0])+" RPM")+", 팬2="+(modes[1]?"자동":ToRpm(values[1])+" RPM"));
+            Array.Copy(modes,automatic,2);Array.Copy(values,requestedRpm,2);
+            Log("상한 요청 전송: 팬1="+RequestDescription(modes[0],values[0])+", 팬2="+RequestDescription(modes[1],values[1]));
         }catch{
             // A failed restrictive write may still complete after cancellation.
             // Stop this writer and let the watchdog repeat restoration even
@@ -116,11 +120,11 @@ internal sealed class FanController : IDisposable {
         // Firmware and the OS may reset an override across power transitions.
         // Observe that change and release control; never fight it by rewriting.
         for(byte f=1;f<=2;f++)if(!automatic[f-1]){
-            float expected=ceilings[f-1].AcousticForPercent(percent[f-1]);
+            float expected=ceilings[f-1].AcousticForRpm(requestedRpm[f-1]);
             if(Math.Abs(FanProtocol.ReadAcoustic(device,f)-expected)>0.02f)
                 throw new Exception("펌웨어가 팬 "+f+"의 상한 설정을 변경했습니다. 자동 제어로 복귀합니다.");
         }
-        var result=new Reading{Rpm=Speeds(),Auto=(bool[])automatic.Clone(),Percent=(int[])percent.Clone(),Temperature=Double.NaN};
+        var result=new Reading{Rpm=Speeds(),Auto=(bool[])automatic.Clone(),RequestedRpm=(int[])requestedRpm.Clone(),Temperature=Double.NaN};
         // Temperature is observational only; firmware retains thermal authority.
         try{if(sensorMask==0)sensorMask=FanProtocol.SensorMask(device);var temp=FanProtocol.ReadTemperatures(device,sensorMask);result.Temperature=temp.Maximum;result.TemperatureSensor=temp.Sensor;result.TemperatureDetails=temp.Details;lastTemperatureError=null;}
         catch(Exception e){result.TemperatureError=e.Message;if(lastTemperatureError!=e.Message)Log("온도 조회 실패: "+e.Message);lastTemperatureError=e.Message;}
@@ -181,11 +185,11 @@ internal sealed partial class ControlForm : Form {
     readonly FanFeedback[] feedback={new FanFeedback(),new FanFeedback()};readonly string[] lastObservation={"",""};readonly Stopwatch observations=Stopwatch.StartNew();Reading evaluatedReading;
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer(),debounce=new System.Windows.Forms.Timer();
     FanController controller;Reading lastReading;bool busy,closing,canClose,suppress,faulted,exitRequested,startupBusy,updating,trayNoticeShown;int edits;
-    internal ControlForm(bool test,bool background,EventWaitHandle showSignal,bool designPreview=false){
+    internal ControlForm(bool test,bool background,EventWaitHandle showSignal,bool designPreview=false,int initialFan2Cap=-1){
         SuspendLayout();
         startHidden=background;showWindow=showSignal;previewMode=designPreview;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        Text=designPreview?"Surface Fan · Design preview":"Surface Fan · 0.12.2";
+        Text=designPreview?"Surface Fan · Design preview":"Surface Fan · 0.12.3";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",9.5f);BackColor=UiPalette.Window;ForeColor=UiPalette.Text;
         ClientSize=new Size(624,414);FormBorderStyle=designPreview?FormBorderStyle.None:FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
@@ -219,13 +223,23 @@ internal sealed partial class ControlForm : Form {
         FormClosed+=delegate{tray.Visible=false;tray.Dispose();trayMenu.Dispose();settingsMenu.Dispose();temperatureTip.Dispose();timer.Dispose();debounce.Dispose();mark.Image.Dispose();};
         BuildUpdateUi();
         ResumeLayout(false);PerformAutoScale();
-        if(designPreview){suppress=true;panels[0].Enabled=panels[1].Enabled=autoAll.Enabled=true;panels[0].AutoBox.Checked=true;panels[1].AutoBox.Checked=false;panels[1].Slider.Value=0;panels[0].Actual(4048,"",false);panels[1].Actual(0,"0 RPM 응답",false);panels[0].Preview();panels[1].Preview();temperature.Text="43.2 °C";status.Text="";suppress=false;return;}
+        if(designPreview){suppress=true;panels[0].Enabled=panels[1].Enabled=autoAll.Enabled=true;panels[0].AutoBox.Checked=true;panels[1].AutoBox.Checked=false;panels[1].Slider.Value=1000;panels[0].Actual(4048,"",false);panels[1].Actual(0,"0 RPM 응답",false);panels[0].Preview();panels[1].Preview();temperature.Text="43.2 °C";status.Text="";suppress=false;return;}
         tray.Icon=Icon;tray.Text="Surface Fan";tray.ContextMenuStrip=trayMenu;tray.DoubleClick+=delegate{OpenWindow();};tray.Visible=true;
         if(startHidden){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Resize+=delegate{if(WindowState==FormWindowState.Minimized&&!closing)Hide();};
         debounce.Interval=400;debounce.Tick+=async delegate{debounce.Stop();if(busy||panels[0].Slider.IsDragging||panels[1].Slider.IsDragging){debounce.Start();return;}await Apply();};
         timer.Interval=1000;timer.Tick+=async delegate{if(showWindow.WaitOne(0))OpenWindow();if(controller==null||closing)return;if(!controller.Pulse()){if(!faulted)Fault("복귀 감시가 종료됐습니다. 앱을 다시 실행해 주세요.");return;}if(!busy&&!faulted)await Poll();};timer.Start();
-        Shown+=async delegate{if(startHidden)Hide();await LoadStartup();await Initialize();if(Array.IndexOf(Environment.GetCommandLineArgs(),"--verify-tray")>=0)await VerifyTray();StartUpdateChecks();};FormClosing+=OnClosing;
+        Shown+=async delegate{
+            if(startHidden)Hide();await LoadStartup();await Initialize();
+            // An explicit launch request applies once, only after model checks,
+            // watchdog startup and release of old requests have all succeeded.
+            // Ordinary startup and sign-in still leave both fans automatic.
+            if(initialFan2Cap>=0&&!faulted&&controller!=null){
+                suppress=true;panels[1].Slider.Value=initialFan2Cap;panels[1].AutoBox.Checked=false;panels[1].Preview();suppress=false;
+                await Apply();
+            }
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--verify-tray")>=0)await VerifyTray();StartUpdateChecks();
+        };FormClosing+=OnClosing;
     }
     protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);WindowChrome.Apply(Handle);}
     void OpenWindow(){if(closing)return;ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
@@ -234,15 +248,15 @@ internal sealed partial class ControlForm : Form {
     async Task LoadStartup(){startupBusy=true;try{autoStart.Checked=await Task.Run(()=>DesktopIntegration.IsAutoStartEnabled());if(autoStart.Checked)await Task.Run(()=>DesktopIntegration.EnsureTaskLaunchPermissionForExecutable(Application.ExecutablePath));trayStartup.Checked=autoStart.Checked;}catch(Exception e){FanController.Log("자동 시작 조회 실패: "+e.Message);}finally{startupBusy=false;autoStart.Enabled=true;}}
     async Task ConfigureStartup(bool wanted){if(startupBusy||closing)return;startupBusy=true;autoStart.Enabled=false;trayStartup.Enabled=false;try{await Task.Run(()=>DesktopIntegration.SetAutoStart(wanted));bool actual=await Task.Run(()=>DesktopIntegration.IsAutoStartEnabled());autoStart.Checked=actual;trayStartup.Checked=actual;status.Text=actual?"Windows 로그인 시 트레이에서 자동으로 실행합니다.":"자동 시작을 해제했습니다.";}catch(Exception e){MessageBox.Show(this,e.Message,"자동 시작 설정 실패");}finally{startupBusy=false;autoStart.Enabled=true;trayStartup.Enabled=true;}await LoadStartup();}
     void Queue(){if(previewMode||suppress||closing||faulted)return;edits++;debounce.Stop();debounce.Start();if(lastReading!=null)Show(lastReading);}
-    void Sync(Reading r){suppress=true;for(int i=0;i<2;i++){panels[i].AutoBox.Checked=r.Auto[i];panels[i].Slider.Value=r.Percent[i];panels[i].Preview();}suppress=false;Show(r);}
+    void Sync(Reading r){suppress=true;for(int i=0;i<2;i++){panels[i].AutoBox.Checked=r.Auto[i];panels[i].Slider.Value=r.RequestedRpm[i];panels[i].Preview();}suppress=false;Show(r);}
     void Show(Reading r){
         lastReading=r;
         for(int i=0;i<2;i++){
-            if(!Object.ReferenceEquals(evaluatedReading,r))feedback[i].Observe(r.Auto[i],r.Percent[i],r.Rpm[i],observations.Elapsed.TotalSeconds);
-            bool pending=panels[i].AutoBox.Checked!=r.Auto[i]||(!r.Auto[i]&&panels[i].Slider.Value!=r.Percent[i]);
+            if(!Object.ReferenceEquals(evaluatedReading,r))feedback[i].Observe(r.Auto[i],r.RequestedRpm[i],r.Rpm[i],observations.Elapsed.TotalSeconds);
+            bool pending=panels[i].AutoBox.Checked!=r.Auto[i]||(!r.Auto[i]&&panels[i].Slider.Value!=r.RequestedRpm[i]);
             string observation=pending?"전송 대기":feedback[i].Text;
             panels[i].Actual(r.Rpm[i],observation,!pending&&feedback[i].Attention);
-            if(!pending&&lastObservation[i]!=observation){lastObservation[i]=observation;FanController.Log("팬"+(i+1)+" 관측: "+(r.Auto[i]?"자동":FanController.ToRpm(r.Percent[i])+" RPM 상한 요청")+", 실제="+r.Rpm[i]+" RPM, "+observation);}
+            if(!pending&&lastObservation[i]!=observation){lastObservation[i]=observation;FanController.Log("팬"+(i+1)+" 관측: "+FanController.RequestDescription(r.Auto[i],r.RequestedRpm[i])+", 응답="+r.Rpm[i]+" RPM, "+observation);}
         }
         evaluatedReading=r;temperature.Text=Double.IsNaN(r.Temperature)?"— °C":r.Temperature.ToString("F1")+" °C";temperatureTip.SetToolTip(temperature,"Surface 센서 최고 온도 · CPU 코어 온도 아님\n"+(r.TemperatureDetails??r.TemperatureError??""));
     }
@@ -264,6 +278,16 @@ internal sealed partial class ControlForm : Form {
     async void OnClosing(object sender,FormClosingEventArgs e){if(canClose)return;e.Cancel=true;if(!exitRequested&&e.CloseReason==CloseReason.UserClosing){Hide();if(!trayNoticeShown){trayNoticeShown=true;tray.ShowBalloonTip(2500,"Surface Fan","트레이에서 계속 실행 중입니다. 완전히 닫으려면 트레이 메뉴의 '종료'를 선택하세요.",ToolTipIcon.Info);}return;}if(closing)return;if(busy||startupBusy||updating){exitRequested=false;OpenWindow();status.Text="현재 요청이 끝난 뒤 종료해 주세요.";return;}closing=true;timer.Stop();debounce.Stop();foreach(var p in panels)p.Enabled=false;autoAll.Enabled=false;status.Text="정상 팬 상태와 자동 제어로 복귀 중…";try{if(controller!=null)await Task.Run(()=>controller.Dispose());}catch(Exception ex){MessageBox.Show(ex.Message,"복귀 확인 필요");}canClose=true;Close();}
 }
 internal static class Program {
+    internal static int ParseInitialFan2Cap(string[] args){
+        if(args.Length==0||(args.Length==1&&(args[0]=="--background"||args[0]=="--verify-tray")))return -1;
+        int rpm;
+        if(args.Length==2&&args[0]=="--fan2-cap"&&Int32.TryParse(args[1],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out rpm))return FanCeiling.RequestRpm(rpm);
+        throw new ArgumentException("지원하지 않는 실행 인수입니다.");
+    }
+    static void TestInitialFan2Cap(){
+        if(ParseInitialFan2Cap(new string[0])!=-1||ParseInitialFan2Cap(new[]{"--background"})!=-1||ParseInitialFan2Cap(new[]{"--fan2-cap","500"})!=500||ParseInitialFan2Cap(new[]{"--fan2-cap","1000"})!=1000||ParseInitialFan2Cap(new[]{"--fan2-cap","7500"})!=7500)throw new Exception("Explicit cap launch parsing failed");
+        foreach(var args in new[]{new[]{"--fan2-cap"},new[]{"--fan2-cap","-1"},new[]{"--fan2-cap","7501"},new[]{"--fan2-cap","NaN"},new[]{"--fan2-cap","1000","extra"},new[]{"--background","1000"}}){bool rejected=false;try{ParseInitialFan2Cap(args);}catch(ArgumentException){rejected=true;}if(!rejected)throw new Exception("Invalid cap launch accepted");}
+    }
     [STAThread] static void Main(string[] args){
         if((args.Length==2||args.Length==3)&&args[0]=="--render-preview"){
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
@@ -276,14 +300,16 @@ internal static class Program {
         }
         if(args.Length==2&&args[0]=="--watchdog"){try{FanController.Watchdog(args[1]);}catch(Exception e){FanController.Log("감시 오류: "+e);}return;}
         if(args.Length==2&&args[0]=="--self-test"){
-            string result=FanProtocol.SelfTest();if(FanController.ToRpm(0)!=0||FanController.ToRpm(1)!=3300||FanController.ToRpm(100)!=7500)throw new Exception("Mapping failed");
+            TestInitialFan2Cap();
+            string result=FanProtocol.SelfTest();if(FanController.ToRpm(0)!=0||FanController.ToRpm(1000)!=1000||FanController.ToRpm(7500)!=7500)throw new Exception("Mapping failed");
             if(BitConverter.ToString(FanProtocol.MinimumRequest(1,1500))!="05-01-01-00-0B-02-00-DC-05")throw new Exception("Low RPM packet failed");
             if(BitConverter.ToString(FanProtocol.StateRequest(2))!="05-01-01-00-0F-01-00-02")throw new Exception("State packet failed");
             if(BitConverter.ToString(FanProtocol.StateRequest(1))!="05-01-01-00-0F-01-00-01")throw new Exception("Restore packet failed");
             int failures=0;try{FanProtocol.MinimumRequest(1,-1);}catch(ArgumentException){failures++;}try{FanProtocol.MinimumRequest(1,11001);}catch(ArgumentException){failures++;}try{FanProtocol.StateRequest(0);}catch(ArgumentException){failures++;}try{FanProtocol.ThermalRequest(3,0);}catch(ArgumentException){failures++;}if(failures!=4)throw new Exception("Allowlist failed");
-            File.WriteAllText(args[1],result+" "+FanController.BackendSelfTest()+" "+FanCeiling.PureSelfTest()+" "+DesktopIntegration.SelfTest()+" "+FanFeedback.SelfTest()+" "+AppUpdate.SelfTest());return;
+            File.WriteAllText(args[1],result+" "+FanController.BackendSelfTest()+" "+FanCeiling.PureSelfTest()+" "+DesktopIntegration.SelfTest()+" "+FanFeedback.SelfTest()+" "+FanRpmInput.SelfTest()+" "+AppUpdate.SelfTest());return;
         }
+        int initialFan2Cap;try{initialFan2Cap=ParseInitialFan2Cap(args);}catch(Exception e){MessageBox.Show(e.Message);return;}
         if(!DeviceGate.IsAdmin){MessageBox.Show("관리자 권한으로 실행해 주세요.");return;}
-        bool created;using(var mutex=new Mutex(true,"Local\\SurfaceFanControl-Session",out created)){if(!created){try{using(var signal=EventWaitHandle.OpenExisting("Local\\SurfaceFanControl-ShowWindow"))signal.Set();}catch{MessageBox.Show("Surface Fan이 이미 실행 중이거나 자동 복귀 중입니다.");}return;}using(var showSignal=DesktopIntegration.CreateShowWindowSignal()){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new ControlForm(false,args.Length==1&&args[0]=="--background",showSignal));}}
+        bool created;using(var mutex=new Mutex(true,"Local\\SurfaceFanControl-Session",out created)){if(!created){try{using(var signal=EventWaitHandle.OpenExisting("Local\\SurfaceFanControl-ShowWindow"))signal.Set();if(initialFan2Cap>=0)MessageBox.Show("이미 실행 중입니다. 열린 창에서 팬 2 상한을 설정해 주세요. 실행 인수의 요청은 적용하지 않았습니다.");}catch{MessageBox.Show("Surface Fan이 이미 실행 중이거나 자동 복귀 중입니다.");}return;}using(var showSignal=DesktopIntegration.CreateShowWindowSignal()){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new ControlForm(false,args.Length==1&&args[0]=="--background",showSignal,false,initialFan2Cap));}}
     }
 }

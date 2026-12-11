@@ -31,15 +31,21 @@ internal sealed class FanCeiling {
 
     static bool Finite(double value){return !Double.IsNaN(value)&&!Double.IsInfinity(value);}
 
-    internal static int RequestRpm(int percent) {
-        if(percent<0||percent>100)throw new ArgumentOutOfRangeException("percent");
-        if(percent==0)return 0;
-        return LowestRequest+10*(int)Math.Round((percent-1)*(HighestRequest-LowestRequest)/990.0,MidpointRounding.AwayFromZero);
+    internal static int RequestRpm(int rpm) {
+        if(rpm<0||rpm>HighestRequest)throw new ArgumentOutOfRangeException("rpm");
+        return rpm;
     }
 
-    internal float AcousticForPercent(int percent) {
-        int rpm=RequestRpm(percent);
-        if(rpm==0)return StopRequest;
+    // The positive acoustic model cannot represent lower ceilings. Fan 2 can
+    // instead use the existing stop request, which is deliberately NOT a claim
+    // that a nonzero low target will be maintained. Fan 1 rejects this branch
+    // at the dispatch boundary before any write.
+    internal static bool RequiresStop(int rpm) {
+        return RequestRpm(rpm)<LowestRequest;
+    }
+
+    internal float AcousticForRpm(int rpm) {
+        if(RequiresStop(rpm))return StopRequest;
         return Inverse(rpm);
     }
 
@@ -81,22 +87,26 @@ internal sealed class FanCeiling {
     internal static string PureSelfTest() {
         var one=new FanCeiling(TestConfiguration(5.0229f,-152.690002f,4381.5f));
         var two=new FanCeiling(TestConfiguration(4.4829f,-132.070007f,4221.8999f));
-        if(RequestRpm(0)!=0||RequestRpm(1)!=3300||RequestRpm(100)!=7500)
-            throw new Exception("Ceiling percentage endpoints failed");
+        foreach(int rpm in new[]{0,500,1000,3299,3300,4000,7500})
+            if(RequestRpm(rpm)!=rpm)throw new Exception("Entered RPM was remapped");
         foreach(var model in new[]{one,two}){
-            int previous=0;
-            for(int percent=1;percent<=100;percent++){
-                int requested=RequestRpm(percent);float acoustic=model.AcousticForPercent(percent);
-                if(requested<previous||requested%10!=0||Math.Abs(model.EstimatedCeiling(acoustic)-requested)>2)
-                    throw new Exception("Ceiling monotonicity or round trip failed");
+            float previous=0;
+            for(int rpm=LowestRequest;rpm<=HighestRequest;rpm+=100){
+                float acoustic=model.AcousticForRpm(rpm);
+                if(RequiresStop(rpm)||acoustic<=previous||Math.Abs(model.EstimatedCeiling(acoustic)-rpm)>2)
+                    throw new Exception("Direct RPM ceiling monotonicity or round trip failed");
                 if(FanProtocol.IsReleasedAcousticProfile(acoustic))throw new Exception("Manual request collides with released profile");
-                previous=requested;
+                previous=acoustic;
             }
-            if(model.AcousticForPercent(0)!=StopRequest||model.EstimatedCeiling(StopRequest)!=0)throw new Exception("Stop request model branch failed");
+            foreach(int rpm in new[]{0,1,500,1000,3200,3299})
+                if(!RequiresStop(rpm)||model.AcousticForRpm(rpm)!=StopRequest||model.EstimatedCeiling(model.AcousticForRpm(rpm))!=0)
+                    throw new Exception("Low ceiling was not explicitly mapped to the stop-request branch");
+            if(model.AcousticForRpm(3300)==StopRequest||model.EstimatedCeiling(StopRequest)!=0)
+                throw new Exception("Stop and lowest positive ceiling were confused");
         }
         int rejected=0;
         Action<Action> reject=delegate(Action test){try{test();}catch(ArgumentException){rejected++;}catch(InvalidDataException){rejected++;}catch(NotSupportedException){rejected++;}};
-        reject(()=>RequestRpm(-1));reject(()=>RequestRpm(101));
+        reject(()=>RequestRpm(-1));reject(()=>RequestRpm(7501));
         reject(()=>one.EstimatedCeiling(0));reject(()=>one.EstimatedCeiling(Single.NaN));reject(()=>one.EstimatedCeiling(Single.PositiveInfinity));
         reject(()=>new FanCeiling(null));reject(()=>new FanCeiling(new byte[37]));
         reject(()=>new FanCeiling(TestConfiguration(Single.NaN,-132.07f,4221.9f)));
@@ -105,6 +115,6 @@ internal sealed class FanCeiling {
         var incompatible=TestConfiguration(4.4829f,-132.07f,4221.9f);incompatible[6]=0;
         reject(()=>new FanCeiling(incompatible));
         if(rejected!=11)throw new Exception("Ceiling invalid input checks failed: "+rejected);
-        return "PASS: both fan models, positive mapping3300..7500, inverse/float32 round trips, invalid configurations, and distinct stop3 versus release0. Pure arithmetic; no hardware calls.";
+        return "PASS: direct RPM inputs; both positive ceiling models3300..7500; explicit low-cap stop-request fallback including500/1000; inverse/float32 round trips; invalid configurations; stop3 distinct from release0. Pure arithmetic; no hardware calls.";
     }
 }

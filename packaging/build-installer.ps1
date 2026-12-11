@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)] [string] $AppSource,
     [Parameter(Mandatory = $true)] [string] $OutputRoot,
-    [string] $Version = '0.12.2',
+    [string] $Version = '0.12.3',
     [string] $RepositoryUrl = 'https://github.com/HanChangHun/surface-fan-control',
     [string] $CompilerPath
 )

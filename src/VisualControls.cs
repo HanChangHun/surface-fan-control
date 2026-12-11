@@ -129,7 +129,7 @@ internal sealed class FanModeSwitch : CheckBox {
 }
 
 internal sealed class FanSlider : Control {
-    int minimum, maximum = 100, value = 18;
+    int minimum, maximum = 7500, value = 4000;
     bool dragging, hovered;
     internal event EventHandler ValueChanged;
     internal event EventHandler DragCompleted;
@@ -142,19 +142,21 @@ internal sealed class FanSlider : Control {
         set {
             int next = Math.Max(minimum, Math.Min(maximum, value));
             if (this.value == next) return;
-            this.value = next; AccessibleDescription = next + "%"; Invalidate();
+            this.value = next; AccessibleDescription = next.ToString("N0") + " RPM"; Invalidate();
             var handler = ValueChanged; if (handler != null) handler(this, EventArgs.Empty);
         }
     }
     internal FanSlider() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         BackColor = UiPalette.Card; TabStop = true; AccessibleRole = AccessibleRole.Slider; Cursor = Cursors.Hand;
-        Size = new Size(238, 36); TickFrequency = 10;
+        Size = new Size(238, 36); TickFrequency = 100;
     }
     void SetFromMouse(int x) {
         float s; using (var g = CreateGraphics()) s = g.DpiX / 96f;
         float inset = 7 * s, track = Math.Max(1, Width - 2 * inset);
-        Value = minimum + (int)Math.Round((maximum - minimum) * Math.Max(0, Math.Min(1, (x - inset) / track)));
+        int step = Math.Max(1, TickFrequency);
+        double raw = (maximum - minimum) * Math.Max(0, Math.Min(1, (x - inset) / track));
+        Value = minimum + step * (int)Math.Round(raw / step, MidpointRounding.AwayFromZero);
     }
     protected override bool IsInputKey(Keys keyData) { return (keyData & Keys.KeyCode) == Keys.Left || (keyData & Keys.KeyCode) == Keys.Right || (keyData & Keys.KeyCode) == Keys.Up || (keyData & Keys.KeyCode) == Keys.Down || base.IsInputKey(keyData); }
     protected override void OnMouseDown(MouseEventArgs e) { if (Enabled && e.Button == MouseButtons.Left) { Focus(); dragging = true; Capture = true; SetFromMouse(e.X); } base.OnMouseDown(e); }
@@ -174,10 +176,10 @@ internal sealed class FanSlider : Control {
     protected override void OnKeyDown(KeyEventArgs e) {
         bool handled = true;
         switch (e.KeyCode) {
-            case Keys.Left: case Keys.Down: Value--; break;
-            case Keys.Right: case Keys.Up: Value++; break;
-            case Keys.PageDown: Value -= 10; break;
-            case Keys.PageUp: Value += 10; break;
+            case Keys.Left: case Keys.Down: Value -= Math.Max(1, TickFrequency); break;
+            case Keys.Right: case Keys.Up: Value += Math.Max(1, TickFrequency); break;
+            case Keys.PageDown: Value -= Math.Max(1, TickFrequency) * 5; break;
+            case Keys.PageUp: Value += Math.Max(1, TickFrequency) * 5; break;
             case Keys.Home: Value = Minimum; break;
             case Keys.End: Value = Maximum; break;
             default: handled = false; break;
@@ -198,31 +200,89 @@ internal sealed class FanSlider : Control {
     }
 }
 
+internal sealed class FanRpmInput : NumericUpDown {
+    internal bool HasPendingEdit { get { return ContainsFocus && UserEdit; } }
+    protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.KeyCode == Keys.Enter) {
+            ValidateEditText();
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+        base.OnKeyDown(e);
+    }
+    internal static string SelfTest() {
+        using (var panel = new FanPanel(2)) {
+            panel.AutoBox.Checked = false;
+            FanRpmInput input = null;
+            foreach (Control child in panel.Controls) if (child is FanRpmInput) input = (FanRpmInput)child;
+            if (input == null) throw new Exception("Numeric RPM input was not found");
+            TextBox edit = null;
+            foreach (Control child in input.Controls) if (child is TextBox) edit = (TextBox)child;
+            if (edit == null) throw new Exception("Numeric RPM editor was not found");
+            int changes = 0, requested = panel.Slider.Value;
+            panel.Slider.ValueChanged += delegate { changes++; requested = panel.Slider.Value; };
+            // Change the embedded editor, as typing does. Reading Value here
+            // would itself validate pending text and would invalidate this test.
+            foreach (string partial in new[] { "", "5", "50", "500" }) {
+                edit.Text = partial;
+                if (changes != 0 || requested != 1000) throw new Exception("Partial RPM text applied before commit");
+            }
+            input.OnKeyDown(new KeyEventArgs(Keys.Enter));
+            if (changes != 1 || requested != 500) throw new Exception("Enter did not commit exactly one 500 RPM request");
+            foreach (string partial in new[] { "", "1", "10", "100", "1000" }) {
+                edit.Text = partial;
+                if (changes != 1 || requested != 500) throw new Exception("Second RPM edit applied partial digits");
+            }
+            input.OnKeyDown(new KeyEventArgs(Keys.Enter));
+            if (changes != 2 || requested != 1000) throw new Exception("Enter did not commit exactly one 1000 RPM request");
+        }
+        return "PASS: partial numeric RPM edits do not change the slider; Enter commits exactly one 500/1000 RPM request. No device calls.";
+    }
+}
+
 internal sealed class FanPanel : Panel {
     internal readonly CheckBox AutoBox = new FanModeSwitch();
     internal readonly FanSlider Slider = new FanSlider();
+    readonly FanRpmInput rpmInput = new FanRpmInput();
     readonly ToolTip hints = new ToolTip();
     readonly Font titleFont = new Font("Segoe UI", 10, FontStyle.Bold);
     readonly Font numberFont = new Font("Segoe UI Semibold", 30, FontStyle.Regular);
     readonly Font unitFont = new Font("Segoe UI", 9, FontStyle.Regular);
     readonly Font requestFont = new Font("Segoe UI", 9, FontStyle.Regular);
+    readonly Font inputFont = new Font("Segoe UI Semibold", 10, FontStyle.Regular);
     readonly int fan;
     int rpm = -1;
     string observation = "";
-    bool attention;
+    bool attention, syncingInput;
 
     internal FanPanel(int fan) {
         this.fan = fan; Size = new Size(576, 144); BackColor = UiPalette.Window;
-        Slider.Minimum = fan == 2 ? 0 : 1;
-        Slider.Value = fan == 2 ? 0 : 18;
+        Slider.Maximum = FanCeiling.HighestRequest;
+        Slider.Minimum = fan == 2 ? 0 : FanCeiling.LowestRequest;
+        Slider.Value = fan == 2 ? 1000 : 4000;
+        rpmInput.Maximum = Slider.Maximum;
+        rpmInput.Minimum = Slider.Minimum;
+        rpmInput.Value = Slider.Value;
+        rpmInput.Increment = 100;
+        rpmInput.DecimalPlaces = 0;
+        rpmInput.ThousandsSeparator = true;
+        rpmInput.TextAlign = HorizontalAlignment.Right;
+        rpmInput.BorderStyle = BorderStyle.FixedSingle;
+        rpmInput.BackColor = UiPalette.Window;
+        rpmInput.ForeColor = UiPalette.Accent;
+        rpmInput.Font = inputFont;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         AutoBox.AccessibleName = "팬 " + fan + " 자동 또는 최대 RPM";
         Slider.AccessibleName = "팬 " + fan + " 최대 RPM 요청";
+        rpmInput.AccessibleName = "팬 " + fan + " 최대 RPM 입력";
         hints.SetToolTip(AutoBox, "자동: 펌웨어 자동 제어\n최대 RPM: 상한 요청 · 더 낮게 돌 수 있으며, 펌웨어 판단으로 초과할 수 있습니다.");
         hints.SetToolTip(this, "RPM은 펌웨어가 보고한 저장값입니다.\n갱신이 멈출 수 있어 0 RPM만으로 실제 정지를 확인할 수 없습니다.");
-        Controls.AddRange(new Control[] { AutoBox, Slider });
+        Controls.AddRange(new Control[] { AutoBox, Slider, rpmInput });
         AutoBox.CheckedChanged += delegate { Preview(); };
         Slider.ValueChanged += delegate { Preview(); };
+        rpmInput.ValueChanged += delegate {
+            if (!syncingInput) Slider.Value = Decimal.ToInt32(rpmInput.Value);
+        };
         Preview();
     }
     protected override void OnLayout(LayoutEventArgs e) {
@@ -230,12 +290,28 @@ internal sealed class FanPanel : Panel {
         // The containing DPI-aware form scales the fixed card height; width may vary independently.
         float s = Height / 144f; int inset = (int)Math.Round(20 * s);
         AutoBox.SetBounds(Width - inset - (int)Math.Round(120 * s), (int)Math.Round(18 * s), (int)Math.Round(120 * s), (int)Math.Round(30 * s));
-        Slider.SetBounds((int)Math.Round(225 * s), (int)Math.Round(66 * s), Width - inset - (int)Math.Round(218 * s), (int)Math.Round(28 * s));
+        int inputLeft = Width - inset - (int)Math.Round(94 * s);
+        int sliderLeft = (int)Math.Round(225 * s);
+        Slider.SetBounds(sliderLeft, (int)Math.Round(66 * s), Math.Max(30, inputLeft - sliderLeft - (int)Math.Round(12 * s)), (int)Math.Round(28 * s));
+        rpmInput.SetBounds(inputLeft, (int)Math.Round(67 * s), (int)Math.Round(94 * s), (int)Math.Round(28 * s));
     }
     internal void Preview() {
         Slider.Enabled = !AutoBox.Checked;
         Slider.Visible = !AutoBox.Checked;
-        hints.SetToolTip(Slider, Slider.Value == 0 ? "팬 2 정지 요청 · 시험 기능\n다른 팬은 변경하지 않습니다. 펌웨어 판단에 따라 다시 돌 수 있습니다." : "최대 " + FanController.ToRpm(Slider.Value).ToString("N0") + " RPM 요청\n더 낮게 돌 수 있고, 펌웨어 판단에 따라 요청을 넘을 수 있습니다.");
+        rpmInput.Enabled = !AutoBox.Checked;
+        rpmInput.Visible = !AutoBox.Checked;
+        // A completed background request may refresh the card while the user
+        // is typing the next limit. Do not parse or replace those partial digits.
+        if (!rpmInput.HasPendingEdit) {
+            syncingInput = true;
+            try { if (rpmInput.Value != Slider.Value) rpmInput.Value = Slider.Value; }
+            finally { syncingInput = false; }
+        }
+        string hint = FanCeiling.RequiresStop(Slider.Value)
+            ? "이 기기에서 3,300 RPM 미만의 회전 상한을 지정하는 경로는 확인되지 않았습니다.\n선택한 낮은 상한은 팬 2 정지 요청으로 처리합니다. 실제 저속 회전을 보장하지 않습니다."
+            : "최대 " + Slider.Value.ToString("N0") + " RPM 요청\n더 낮게 돌 수 있고, 펌웨어 판단에 따라 요청을 넘을 수 있습니다.";
+        hints.SetToolTip(Slider, hint);
+        hints.SetToolTip(rpmInput, hint);
         Invalidate();
     }
     internal void Actual(int value) { if (rpm == value) return; rpm = value; Invalidate(); }
@@ -263,7 +339,7 @@ internal sealed class FanPanel : Panel {
         TextRenderer.DrawText(g, value, numberFont, new Point((int)(17 * s), (int)(46 * s)), Enabled ? UiPalette.Text : UiPalette.Muted, normal);
         TextRenderer.DrawText(g, "RPM", unitFont, new Point((int)(21 * s) + numberSize.Width, (int)(79 * s)), UiPalette.Muted, normal);
         if (!AutoBox.Checked) {
-            string request = Slider.Value == 0 ? "정지 요청" : FanController.ToRpm(Slider.Value).ToString("N0") + " RPM 이하";
+            string request = Slider.Value == 0 ? "정지 요청" : Slider.Value.ToString("N0") + " RPM 이하" + (FanCeiling.RequiresStop(Slider.Value) ? " · 정지 요청" : "");
             int left = (int)(232 * s), available = Width - left - (int)(20 * s);
             int observedWidth = observation.Length == 0 ? 0 : TextRenderer.MeasureText(g, observation, unitFont, new Size(Int32.MaxValue, Int32.MaxValue), normal).Width;
             int requestWidth = available - (observedWidth == 0 ? 0 : observedWidth + (int)(12 * s));
@@ -272,7 +348,7 @@ internal sealed class FanPanel : Panel {
         }
     }
     protected override void Dispose(bool disposing) {
-        if (disposing) { hints.Dispose(); titleFont.Dispose(); numberFont.Dispose(); unitFont.Dispose(); requestFont.Dispose(); }
+        if (disposing) { hints.Dispose(); titleFont.Dispose(); numberFont.Dispose(); unitFont.Dispose(); requestFont.Dispose(); inputFont.Dispose(); }
         base.Dispose(disposing);
     }
 }
