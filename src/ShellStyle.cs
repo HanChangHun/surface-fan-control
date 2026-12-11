@@ -17,8 +17,8 @@ internal sealed class CompactStatus : Label {
         set {
             message=value??"";string brief=message;
             if(message.Contains("연결됨"))brief="연결됨";
-            else if(message.Contains("요청 전송됨"))brief="적용됨";
-            else if(message.Contains("요청 적용"))brief="적용 중";
+            else if(message.Contains("요청 전송됨"))brief="요청 전송됨";
+            else if(message.Contains("요청 적용"))brief="요청 중";
             else if(message.Contains("정상 팬 상태"))brief="종료 중";
             else if(message.Contains("트레이 숨김"))brief="연결됨";
             else if(message.Contains("로그인 시 트레이"))brief="자동 시작 켜짐";

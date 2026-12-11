@@ -13,6 +13,7 @@ internal static class UiPalette {
     internal static readonly Color Hover = Color.FromArgb(35, 44, 53);
     internal static readonly Color AccentSurface = Color.FromArgb(31, 57, 52);
     internal static readonly Color Inactive = Color.FromArgb(70, 81, 93);
+    internal static readonly Color Attention = Color.FromArgb(225, 176, 103);
 
     internal static GraphicsPath Rounded(RectangleF bounds, float radius) {
         float diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
@@ -62,6 +63,7 @@ internal sealed class UiButton : Button {
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
     protected override void OnPaint(PaintEventArgs e) {
         var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; float s = g.DpiX / 96f;
+        g.Clear(BackColor);
         Color foreground = !Enabled ? UiPalette.Inactive : tint.IsEmpty ? ForeColor : tint;
         Color background = filled ? UiPalette.AccentSurface : pressed ? UiPalette.Window : hovered ? UiPalette.Hover : BackColor;
         UiPalette.FillRounded(g, background, new RectangleF(0, 0, Width, Height), 8 * s);
@@ -95,9 +97,9 @@ internal sealed class UiButton : Button {
 internal sealed class FanModeSwitch : CheckBox {
     bool? mouseSelection;
     internal FanModeSwitch() {
-        AutoCheck = false; Checked = true; Text = "자동 / 수동";
+        AutoCheck = false; Checked = true; Text = "자동 / 최소 RPM";
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        BackColor = UiPalette.Card; ForeColor = UiPalette.Text; Font = new Font("Segoe UI", 9.5f);
+        BackColor = UiPalette.Card; ForeColor = UiPalette.Text; Font = new Font("Segoe UI", 8.5f);
         Cursor = Cursors.Hand; TabStop = true; Size = new Size(238, 36);
     }
     protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) mouseSelection = e.X < Width / 2; base.OnMouseDown(e); }
@@ -114,13 +116,14 @@ internal sealed class FanModeSwitch : CheckBox {
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
     protected override void OnPaint(PaintEventArgs e) {
         var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; float s = g.DpiX / 96f;
+        g.Clear(UiPalette.Card);
         UiPalette.FillRounded(g, UiPalette.Window, new RectangleF(0, 0, Width, Height), 9 * s);
         float inset = 3 * s, half = Width / 2f;
         UiPalette.FillRounded(g, Enabled ? UiPalette.AccentSurface : UiPalette.Card, new RectangleF(Checked ? inset : half, inset, half - inset, Height - 2 * inset), 6 * s);
         Color selected = Enabled ? UiPalette.Accent : UiPalette.Muted;
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         TextRenderer.DrawText(g, "자동", Font, new Rectangle(0, 0, Width / 2, Height), Checked ? selected : UiPalette.Muted, flags);
-        TextRenderer.DrawText(g, "수동", Font, new Rectangle(Width / 2, 0, Width - Width / 2, Height), !Checked ? selected : UiPalette.Muted, flags);
+        TextRenderer.DrawText(g, "최소 RPM", Font, new Rectangle(Width / 2, 0, Width - Width / 2, Height), !Checked ? selected : UiPalette.Muted, flags);
         if (Focused && ShowFocusCues) UiPalette.Outline(g, UiPalette.Accent, new RectangleF(.5f, .5f, Width - 1, Height - 1), 9 * s);
     }
 }
@@ -129,6 +132,8 @@ internal sealed class FanSlider : Control {
     int minimum, maximum = 100, value = 18;
     bool dragging, hovered;
     internal event EventHandler ValueChanged;
+    internal event EventHandler DragCompleted;
+    internal bool IsDragging { get { return dragging; } }
     internal int Minimum { get { return minimum; } set { minimum = value; if (maximum < minimum) maximum = minimum; Value = this.value; Invalidate(); } }
     internal int Maximum { get { return maximum; } set { maximum = Math.Max(value, minimum); Value = this.value; Invalidate(); } }
     internal int TickFrequency { get; set; }
@@ -154,8 +159,13 @@ internal sealed class FanSlider : Control {
     protected override bool IsInputKey(Keys keyData) { return (keyData & Keys.KeyCode) == Keys.Left || (keyData & Keys.KeyCode) == Keys.Right || (keyData & Keys.KeyCode) == Keys.Up || (keyData & Keys.KeyCode) == Keys.Down || base.IsInputKey(keyData); }
     protected override void OnMouseDown(MouseEventArgs e) { if (Enabled && e.Button == MouseButtons.Left) { Focus(); dragging = true; Capture = true; SetFromMouse(e.X); } base.OnMouseDown(e); }
     protected override void OnMouseMove(MouseEventArgs e) { if (dragging) SetFromMouse(e.X); base.OnMouseMove(e); }
-    protected override void OnMouseUp(MouseEventArgs e) { if (dragging) { SetFromMouse(e.X); dragging = false; Capture = false; } base.OnMouseUp(e); }
-    protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) dragging = false; base.OnMouseCaptureChanged(e); }
+    void FinishDrag() {
+        if (!dragging) return;
+        dragging = false; Capture = false; Invalidate();
+        var handler = DragCompleted; if (handler != null) handler(this, EventArgs.Empty);
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { if (dragging && e.Button == MouseButtons.Left) { SetFromMouse(e.X); FinishDrag(); } base.OnMouseUp(e); }
+    protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) FinishDrag(); base.OnMouseCaptureChanged(e); }
     protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnEnabledChanged(EventArgs e) { dragging = false; Capture = false; Invalidate(); base.OnEnabledChanged(e); }
@@ -191,23 +201,23 @@ internal sealed class FanSlider : Control {
 internal sealed class FanPanel : Panel {
     internal readonly CheckBox AutoBox = new FanModeSwitch();
     internal readonly FanSlider Slider = new FanSlider();
-    internal readonly Button StopButton = new UiButton { Glyph = UiGlyph.Stop, Tint = UiPalette.Muted };
     readonly ToolTip hints = new ToolTip();
     readonly Font titleFont = new Font("Segoe UI", 10, FontStyle.Bold);
-    readonly Font numberFont = new Font("Segoe UI Semibold", 32, FontStyle.Regular);
+    readonly Font numberFont = new Font("Segoe UI Semibold", 30, FontStyle.Regular);
     readonly Font unitFont = new Font("Segoe UI", 9, FontStyle.Regular);
-    readonly Font requestFont = new Font("Segoe UI Semibold", 11, FontStyle.Regular);
+    readonly Font requestFont = new Font("Segoe UI", 9, FontStyle.Regular);
     readonly int fan;
     int rpm = -1;
+    string observation = "";
+    bool attention;
 
     internal FanPanel(int fan) {
-        this.fan = fan; Size = new Size(278, 256); BackColor = UiPalette.Window;
+        this.fan = fan; Size = new Size(576, 144); BackColor = UiPalette.Window;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        AutoBox.AccessibleName = "팬 " + fan + " 자동 제어";
-        Slider.AccessibleName = "팬 " + fan + " 수동 속도";
-        StopButton.AccessibleName = "팬 " + fan + " 정지 요청";
-        hints.SetToolTip(StopButton, "정지 요청 · 두 팬에 잠깐 영향을 줄 수 있습니다.");
-        Controls.AddRange(new Control[] { AutoBox, Slider, StopButton });
+        AutoBox.AccessibleName = "팬 " + fan + " 자동 또는 최소 RPM";
+        Slider.AccessibleName = "팬 " + fan + " 최소 RPM 요청";
+        hints.SetToolTip(AutoBox, "자동: 최소 RPM 요청 해제\n최소 RPM: 하한 요청 · 고정 속도나 상한이 아닙니다.");
+        Controls.AddRange(new Control[] { AutoBox, Slider });
         AutoBox.CheckedChanged += delegate { Preview(); };
         Slider.ValueChanged += delegate { Preview(); };
         Preview();
@@ -215,30 +225,48 @@ internal sealed class FanPanel : Panel {
     protected override void OnLayout(LayoutEventArgs e) {
         base.OnLayout(e); if (AutoBox == null) return;
         // The containing DPI-aware form scales the fixed card height; width may vary independently.
-        float s = Height / 256f; int inset = (int)Math.Round(20 * s);
-        AutoBox.SetBounds(inset, (int)Math.Round(133 * s), Width - 2 * inset, (int)Math.Round(36 * s));
-        Slider.SetBounds(inset - (int)Math.Round(7 * s), (int)Math.Round(181 * s), Width - 2 * inset + (int)Math.Round(14 * s), (int)Math.Round(32 * s));
-        StopButton.SetBounds(Width - inset - (int)Math.Round(32 * s), (int)Math.Round(216 * s), (int)Math.Round(32 * s), (int)Math.Round(32 * s));
+        float s = Height / 144f; int inset = (int)Math.Round(20 * s);
+        AutoBox.SetBounds(Width - inset - (int)Math.Round(120 * s), (int)Math.Round(18 * s), (int)Math.Round(120 * s), (int)Math.Round(30 * s));
+        Slider.SetBounds((int)Math.Round(225 * s), (int)Math.Round(66 * s), Width - inset - (int)Math.Round(218 * s), (int)Math.Round(28 * s));
     }
     internal void Preview() {
         Slider.Enabled = !AutoBox.Checked;
-        hints.SetToolTip(Slider, AutoBox.Checked ? "자동 제어" : Slider.Value == 0 ? "정지 요청" : "최소 " + (Slider.Value * 110).ToString("N0") + " RPM 요청");
+        Slider.Visible = !AutoBox.Checked;
+        hints.SetToolTip(Slider, Slider.Value == 0 ? "최소 RPM 요청을 해제합니다. 정지 명령이 아닙니다." : "최소 " + (Slider.Value * 110).ToString("N0") + " RPM 요청\n실제 속도는 펌웨어 판단에 따라 더 높을 수 있습니다.");
         Invalidate();
     }
     internal void Actual(int value) { if (rpm == value) return; rpm = value; Invalidate(); }
+    internal void Actual(int value, string observed, bool needsAttention) {
+        observed = observed ?? "";
+        if (rpm == value && observation == observed && attention == needsAttention) return;
+        rpm = value; observation = observed; attention = needsAttention;
+        AccessibleDescription = "팬 " + fan + ": " + value + " RPM. " + observed;
+        Invalidate();
+    }
     protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e); var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        float s = Height / 256f;
-        UiPalette.FillRounded(g, UiPalette.Card, new RectangleF(0, 0, Width, Height), 14 * s);
-        UiPalette.Outline(g, UiPalette.Border, new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * s);
+        float s = Height / 144f;
+        UiPalette.FillRounded(g, UiPalette.Card, new RectangleF(0, 0, Width, Height), 12 * s);
+        using (var brush = new SolidBrush(UiPalette.Card)) {
+            if (fan == 1) g.FillRectangle(brush, 0, Height - 12 * s, Width, 12 * s);
+            else g.FillRectangle(brush, 0, 0, Width, 12 * s);
+        }
+        if (fan != 1) using (var divider = new Pen(UiPalette.Border, 1)) g.DrawLine(divider, 20 * s, .5f, Width - 20 * s, .5f);
         var normal = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-        TextRenderer.DrawText(g, "팬 " + fan, titleFont, new Point((int)(20 * s), (int)(18 * s)), UiPalette.Muted, normal);
+        TextRenderer.DrawText(g, "팬 " + fan, titleFont, new Point((int)(20 * s), (int)(20 * s)), UiPalette.Muted, normal);
         string value = rpm < 0 ? "—" : rpm.ToString("N0");
         var numberSize = TextRenderer.MeasureText(g, value, numberFont, new Size(Int32.MaxValue, Int32.MaxValue), normal);
-        TextRenderer.DrawText(g, value, numberFont, new Point((int)(17 * s), (int)(52 * s)), Enabled ? UiPalette.Text : UiPalette.Muted, normal);
-        TextRenderer.DrawText(g, "RPM", unitFont, new Point((int)(21 * s) + numberSize.Width, (int)(87 * s)), UiPalette.Muted, normal);
-        TextRenderer.DrawText(g, AutoBox.Checked ? "—" : Slider.Value + "%", requestFont, new Point((int)(20 * s), (int)(223 * s)), AutoBox.Checked ? UiPalette.Inactive : UiPalette.Accent, normal);
+        TextRenderer.DrawText(g, value, numberFont, new Point((int)(17 * s), (int)(46 * s)), Enabled ? UiPalette.Text : UiPalette.Muted, normal);
+        TextRenderer.DrawText(g, "RPM", unitFont, new Point((int)(21 * s) + numberSize.Width, (int)(79 * s)), UiPalette.Muted, normal);
+        if (!AutoBox.Checked) {
+            string request = Slider.Value == 0 ? "0% · 하한 해제" : Slider.Value + "% · " + (Slider.Value * 110).ToString("N0") + " RPM 요청";
+            int left = (int)(232 * s), available = Width - left - (int)(20 * s);
+            int observedWidth = observation.Length == 0 ? 0 : TextRenderer.MeasureText(g, observation, unitFont, new Size(Int32.MaxValue, Int32.MaxValue), normal).Width;
+            int requestWidth = available - (observedWidth == 0 ? 0 : observedWidth + (int)(12 * s));
+            TextRenderer.DrawText(g, request, requestFont, new Rectangle(left, (int)(106 * s), requestWidth, (int)(18 * s)), Enabled ? UiPalette.Muted : UiPalette.Inactive, normal | TextFormatFlags.EndEllipsis);
+            if (observation.Length != 0) TextRenderer.DrawText(g, observation, unitFont, new Rectangle(left + available - observedWidth, (int)(106 * s), observedWidth, (int)(18 * s)), attention ? UiPalette.Attention : UiPalette.Muted, normal);
+        }
     }
     protected override void Dispose(bool disposing) {
         if (disposing) { hints.Dispose(); titleFont.Dispose(); numberFont.Dispose(); unitFont.Dispose(); requestFont.Dispose(); }
