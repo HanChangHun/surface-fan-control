@@ -185,7 +185,7 @@ internal sealed partial class ControlForm : Form {
         SuspendLayout();
         startHidden=background;showWindow=showSignal;previewMode=designPreview;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-        Text=designPreview?"Surface Fan · Design preview":"Surface Fan · 0.12.1";
+        Text=designPreview?"Surface Fan · Design preview":"Surface Fan · 0.12.2";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",9.5f);BackColor=UiPalette.Window;ForeColor=UiPalette.Text;
         ClientSize=new Size(624,414);FormBorderStyle=designPreview?FormBorderStyle.None:FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
@@ -219,7 +219,7 @@ internal sealed partial class ControlForm : Form {
         FormClosed+=delegate{tray.Visible=false;tray.Dispose();trayMenu.Dispose();settingsMenu.Dispose();temperatureTip.Dispose();timer.Dispose();debounce.Dispose();mark.Image.Dispose();};
         BuildUpdateUi();
         ResumeLayout(false);PerformAutoScale();
-        if(designPreview){suppress=true;panels[0].Enabled=panels[1].Enabled=autoAll.Enabled=true;panels[0].AutoBox.Checked=true;panels[1].AutoBox.Checked=false;panels[1].Slider.Value=0;panels[0].Actual(4048,"",false);panels[1].Actual(0,"정지",false);panels[0].Preview();panels[1].Preview();temperature.Text="43.2 °C";status.Text="";suppress=false;return;}
+        if(designPreview){suppress=true;panels[0].Enabled=panels[1].Enabled=autoAll.Enabled=true;panels[0].AutoBox.Checked=true;panels[1].AutoBox.Checked=false;panels[1].Slider.Value=0;panels[0].Actual(4048,"",false);panels[1].Actual(0,"0 RPM 응답",false);panels[0].Preview();panels[1].Preview();temperature.Text="43.2 °C";status.Text="";suppress=false;return;}
         tray.Icon=Icon;tray.Text="Surface Fan";tray.ContextMenuStrip=trayMenu;tray.DoubleClick+=delegate{OpenWindow();};tray.Visible=true;
         if(startHidden){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Resize+=delegate{if(WindowState==FormWindowState.Minimized&&!closing)Hide();};

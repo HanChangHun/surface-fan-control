@@ -30,11 +30,14 @@ internal sealed class FanFeedback {
         lastAt=seconds;Attention=false;
         if(auto){Text="";return;}
         int tolerance=Math.Max(200,(int)(request*.08));
-        int relation=value==0?(rpm==0?0:1):(rpm<=request+tolerance?0:1);
+        // Zero is a firmware cache response. A stopped sibling can stop the
+        // shared sampling timer, so zero must never confirm a physical stop
+        // or that a positive ceiling has actually been met.
+        int relation=rpm==0?2:(value==0?1:(rpm<=request+tolerance?0:1));
         if(candidate==relation)samples++;else{candidate=relation;samples=1;}
         if(seconds-changedAt<SettlingSeconds||samples<3){Text="확인 중";return;}
-        Text=value==0?(relation==0?"정지":"회전 중"):(relation==0?"상한 이내":"상한 초과");
-        Attention=relation>0;
+        Text=relation==2?"0 RPM 응답":(value==0?"회전 응답":(relation==0?"상한 이내":"상한 초과"));
+        Attention=relation==1;
     }
     internal static string SelfTest(){
         var events=new List<string>();Action<byte,int,bool> write=(fan,value,auto)=>events.Add(fan+":"+value+":"+(auto?"auto":"manual"));
@@ -62,15 +65,19 @@ internal sealed class FanFeedback {
         feedback.Observe(false,100,0,36);feedback.Observe(false,100,0,71);
         if(feedback.Text!="확인 중")throw new Exception("A changed request reused old samples");
         feedback.Observe(false,100,0,72);
-        if(feedback.Text!="상한 이내"||feedback.Attention)throw new Exception("Stopped fan violates no positive ceiling");
+        if(feedback.Text!="0 RPM 응답"||feedback.Attention)throw new Exception("Zero cache falsely confirmed a positive ceiling");
         feedback.Observe(false,1,4400,73);feedback.Observe(false,1,4400,108);feedback.Observe(false,1,4400,109);
         if(feedback.Text!="상한 초과"||!feedback.Attention)throw new Exception("Unmet ceiling was not flagged");
         feedback.Observe(false,0,3000,110);feedback.Observe(false,0,3000,145);feedback.Observe(false,0,3000,146);
-        if(feedback.Text!="회전 중"||!feedback.Attention)throw new Exception("A rotating fan falsely confirmed a stop");
+        if(feedback.Text!="회전 응답"||!feedback.Attention)throw new Exception("A nonzero response falsely confirmed a stop");
         feedback.Observe(false,0,0,147);feedback.Observe(false,0,0,148);
         if(feedback.Text!="확인 중")throw new Exception("Stop observation used rotating samples");
         feedback.Observe(false,0,0,149);
-        if(feedback.Text!="정지"||feedback.Attention)throw new Exception("Observed stop was not confirmed");
+        if(feedback.Text!="0 RPM 응답"||feedback.Attention)throw new Exception("Zero cache falsely confirmed physical stopping");
+        feedback.Observe(false,0,1,149.1);feedback.Observe(false,0,1,149.2);
+        if(feedback.Text!="확인 중")throw new Exception("Nonzero readings reused zero response samples");
+        feedback.Observe(false,0,1,149.3);
+        if(feedback.Text!="회전 응답"||!feedback.Attention)throw new Exception("Nonzero response after zero was not flagged");
         feedback.Observe(true,0,3000,150);
         if(feedback.Text!=""||feedback.Attention)throw new Exception("Automatic mode shows manual status");
         feedback.Observe(false,0,0,151);feedback.Observe(false,0,0,152);feedback.Observe(false,0,0,153);

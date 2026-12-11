@@ -219,6 +219,7 @@ internal sealed class FanPanel : Panel {
         AutoBox.AccessibleName = "팬 " + fan + " 자동 또는 최대 RPM";
         Slider.AccessibleName = "팬 " + fan + " 최대 RPM 요청";
         hints.SetToolTip(AutoBox, "자동: 펌웨어 자동 제어\n최대 RPM: 상한 요청 · 더 낮게 돌 수 있으며, 펌웨어 판단으로 초과할 수 있습니다.");
+        hints.SetToolTip(this, "RPM은 펌웨어가 보고한 저장값입니다.\n갱신이 멈출 수 있어 0 RPM만으로 실제 정지를 확인할 수 없습니다.");
         Controls.AddRange(new Control[] { AutoBox, Slider });
         AutoBox.CheckedChanged += delegate { Preview(); };
         Slider.ValueChanged += delegate { Preview(); };
@@ -242,7 +243,7 @@ internal sealed class FanPanel : Panel {
         observed = observed ?? "";
         if (rpm == value && observation == observed && attention == needsAttention) return;
         rpm = value; observation = observed; attention = needsAttention;
-        AccessibleDescription = "팬 " + fan + ": " + value + " RPM. " + observed;
+        AccessibleDescription = "팬 " + fan + " 펌웨어 응답: " + value + " RPM. " + observed;
         Invalidate();
     }
     protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }

@@ -1,7 +1,7 @@
 param(
     [string] $AppSource = (Join-Path $PSScriptRoot '..\dist\app'),
     [string] $OutputRoot = (Join-Path $PSScriptRoot '..\dist'),
-    [string] $Version = '0.12.1'
+    [string] $Version = '0.12.2'
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be major.minor.patch.' }
