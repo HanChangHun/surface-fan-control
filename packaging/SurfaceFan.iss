@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.11.0"
+  #define AppVersion "0.12.1"
 #endif
 #ifndef AppSource
   #define AppSource "..\dist\app"
@@ -48,8 +48,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [CustomMessages]
-english.LaunchSurfaceFan=Launch Surface Fan (Windows administrator approval required)
-korean.LaunchSurfaceFan=Surface Fan 실행 (Windows 관리자 승인 필요)
+english.LaunchSurfaceFan=Launch Surface Fan
+korean.LaunchSurfaceFan=Surface Fan 실행
 english.CloseBeforeUninstall=Choose Exit in the Surface Fan tray menu to restore automatic fan control, then run Uninstall again. Closing the window only hides it.
 korean.CloseBeforeUninstall=Surface Fan 트레이 메뉴에서 '종료'를 선택한 뒤 제거를 다시 실행하세요. 창의 X 버튼은 트레이로 숨깁니다.
 english.StartupCleanupFailed=The startup registration could not be removed. Open Surface Fan, turn off Start with Windows, exit from the tray, then try uninstalling again.
@@ -60,6 +60,7 @@ english.SetupAppRunningError=%1 is running. Choose Exit in its tray menu, then c
 korean.SetupAppRunningError=%1이 실행 중입니다. 트레이 메뉴에서 '종료'를 선택한 뒤 확인을 누르세요. 창의 X 버튼은 트레이로 숨깁니다.
 
 [Files]
+Source: "{#AppSource}\SurfaceFan.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\SurfaceFanControl.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\SurfaceFanStartupCleanup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\SurfaceFanUpdater.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -68,10 +69,10 @@ Source: "{#AppSource}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Surface Fan"; Filename: "{app}\SurfaceFanControl.exe"; WorkingDir: "{app}"; IconFilename: "{app}\surface-fan.ico"; AppUserModelID: "HanChangHun.SurfaceFan"
+Name: "{autoprograms}\Surface Fan"; Filename: "{app}\SurfaceFan.exe"; WorkingDir: "{app}"; IconFilename: "{app}\surface-fan.ico"; AppUserModelID: "HanChangHun.SurfaceFan"
 
 [Run]
-Filename: "{app}\SurfaceFanControl.exe"; Description: "{cm:LaunchSurfaceFan}"; WorkingDir: "{app}"; Flags: postinstall shellexec skipifsilent unchecked
+Filename: "{app}\SurfaceFan.exe"; Description: "{cm:LaunchSurfaceFan}"; WorkingDir: "{app}"; Flags: postinstall shellexec skipifsilent unchecked
 
 [Code]
 function InitializeUninstall(): Boolean;

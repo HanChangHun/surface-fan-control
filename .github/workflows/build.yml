@@ -20,7 +20,7 @@ jobs:
         shell: powershell
         run: |
           .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
-          Compress-Archive -Path .\dist\app\* -DestinationPath .\dist\SurfaceFan-0.11.0-Portable-x64.zip
+          .\packaging\build-portable.ps1
           $assets = Get-ChildItem .\dist -File | Where-Object { $_.Extension -in '.exe','.zip' }
           $assets | ForEach-Object { $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; '{0}  {1}' -f $hash.Hash.ToLowerInvariant(), $_.Name } | Set-Content .\dist\SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

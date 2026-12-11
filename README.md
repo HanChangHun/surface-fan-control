@@ -2,7 +2,7 @@
 
 <img src="assets/surface-fan-256.png" alt="Surface Fan icon" width="80" height="80">
 
-Per-fan minimum-RPM requests for Surface devices on Windows. **v0.11.0 is a regular release with signed in-app updates.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support. Fixed RPM and maximum-RPM control are not supported.
+Per-fan controls for Surface devices on Windows. **This branch contains the local v0.12.1 development build, with maximum-RPM requests and an experimental fan 2 stop control.** It uses the existing Microsoft driver. A bounded test confirmed fan 2 stopping and restarting while fan 1 continued rotating. Positive RPM ceilings have passed command-readback and recovery tests, but a reversible reduction to a nonzero ceiling has not yet been demonstrated. This build is not yet a public release; fixed 500 or 1,000 RPM operation is not supported.
 
 **[Download v0.11.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.11.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
 
@@ -11,9 +11,9 @@ Future regular releases can be downloaded, verified, installed, and restarted fr
 ## 한국어 빠른 시작
 
 1. [v0.11.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.11.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
-2. 앱 실행에는 관리자 권한이 필요합니다. 현재 배포 파일은 코드 서명이 없는 실험 버전입니다.
-3. 팬마다 **자동 / 최소 RPM**을 선택합니다. **0~100 슬라이더**는 최소 RPM을 요청하며, 고정 속도나 상한이 아닙니다. 요청 RPM과 실제 RPM을 함께 확인하세요.
-4. **0%는 하한 해제**입니다. 정지를 의미하지 않습니다. 일반 슬라이더 조작은 다른 팬에 명령을 보내거나 두 팬의 상태를 전환하지 않습니다. **고급 → 두 팬 정지 시도 · 실험**만 두 팬의 상태를 잠시 전환하고 기존 요청을 다시 보냅니다. 정지 유지는 보장되지 않습니다.
+2. 팬 제어에는 관리자 권한이 필요합니다. v0.12.1 로컬 빌드는 시작 메뉴의 **Surface Fan** 또는 `SurfaceFan.exe`로 엽니다. 이미 승인한 자동 시작 작업이 활성화돼 있으면 그 작업으로 실행하여 반복 UAC를 줄입니다. 첫 실행이나 사용할 작업이 없는 경우에는 UAC가 필요할 수 있습니다. Windows의 UAC 설정을 바꿀 필요는 없습니다. 현재 실행 파일은 공개 Windows 인증서로 서명되지 않았습니다.
+3. 공개 v0.11.0은 **최소 RPM** 방식입니다. 이 브랜치의 v0.12.1 로컬 시험판은 **자동 / 최대 RPM** 방식으로 변경했습니다. 슬라이더는 **3,300~7,500 RPM 상한**을 요청합니다. 실제 RPM이 더 낮아도 정상이며, 펌웨어의 열 관리가 요청보다 우선할 수 있습니다.
+4. **팬 2는 슬라이더를 맨 왼쪽으로 옮기면 정지를 요청합니다.** 실제 RPM으로 정지 여부를 확인하세요. 팬 1을 계속 회전시킨 상태에서 팬 2만 정지·재시작하는 시험은 통과했습니다. 팬 1을 자동으로 둔 조합은 아직 같은 방식으로 검증하지 않았습니다. 500·1,000 RPM으로 계속 회전시키는 기능은 제공하지 않습니다. 바꾼 팬에만 명령을 보내며, 두 팬을 함께 멈추던 이전 실험 메뉴는 제거했습니다.
 5. 설정 메뉴의 **고급 → 진단 저장**으로 호환성 제보용 자료를 만들 수 있습니다. 지원하지 않는 기종에서도 이 기능을 사용할 수 있습니다. 파일은 자동 전송되지 않습니다.
 6. X 버튼과 최소화는 트레이로 숨깁니다. 완전히 닫으려면 설정 메뉴 또는 트레이의 **종료**를 선택하세요. 자동 시작은 기본적으로 꺼져 있으며 체크해서 켤 수 있습니다.
 7. 새 버전이 있으면 앱 안의 **업데이트 및 재시작**을 누르세요. 다운로드·서명 검증·설치·재실행이 이어지며 GitHub나 설치 EXE를 직접 열 필요가 없습니다. 실행 5초 뒤와 이후 하루마다 조용히 확인하고, 설정의 **업데이트 확인**으로 직접 확인할 수도 있습니다. 설치는 버튼을 눌렀을 때만 시작합니다.
@@ -26,16 +26,16 @@ Compact dark interface with controls first. The preview uses sample readings.
 
 ## What the controls do
 
-- Each fan has its own **Automatic / Minimum RPM** switch and **0–100** slider. Automatic mode hides the slider and request label.
-- **Automatic** releases that fan's minimum-RPM request and leaves its operation to firmware.
-- **1–100** requests a minimum of `value × 110 RPM`: for example, 15 requests 1,650 RPM and 30 requests 3,300 RPM. The percentage is a UI scale, not PWM duty.
-- **0** releases that fan's minimum request, exactly like Automatic at the protocol level. It does not stop the fan.
-- Actual RPM is displayed separately for each fan. A request is not a fixed-speed command or a speed ceiling; firmware can keep the fan faster.
-- Routine edits send only the changed minimum request. They never pulse the global fan state or rewrite the unchanged fan. Mouse drags send after release; keyboard edits are debounced.
-- **Advanced → Try stopping both fans (experimental)** explicitly pulses the global fan state, then restores both selected requests. This may only stop the fans briefly; it does not hold either fan off. Versions before 0.10.0 also pulsed this state implicitly during low-speed edits.
-- The UI compares actual RPM against the last transmitted request after at least five seconds and three consistent samples: near, above, or below the request. The tolerance is the larger of 200 RPM and 8%. These are observations, not acknowledgments from firmware. Above-request operation is allowed by minimum-request semantics; below-request readings receive an amber indicator. Request transmission alone is never labeled “applied.”
+- Each fan has an **Automatic / Maximum RPM** switch. Automatic mode hides the slider and request label.
+- **Automatic** clears that fan's acoustic ceiling and minimum-RPM request, leaving operation to firmware.
+- The slider's 1–100 internal scale maps to **3,300–7,500 RPM**, rounded to 10 RPM. The UI shows RPM directly. It is not PWM duty. The conversion uses the increasing branch of the exact device's quadratic acoustic model.
+- Fan 2 additionally accepts slider position **0: Stop request**. This sends acoustic value **3**, which selects the firmware's zero-target branch on the pinned configuration. Acoustic value **0** releases the override and is used by **Automatic**; it is not the stop command. Fan 1 has no stop control. Continuous 500 or 1,000 RPM requests are not supported.
+- Actual RPM is displayed separately. A maximum request allows slower operation, including an already stopped fan; it does not force a fixed speed. Firmware's critical thermal path can exceed the ceiling.
+- Routine edits clear the changed fan's old minimum request and send its acoustic ceiling, then verify the readback. They never pulse the global fan state or rewrite the unchanged fan. Mouse drags send after release; keyboard edits are debounced.
+- The UI waits at least **35 seconds and three consistent samples** before showing **within ceiling / above ceiling**. The tolerance is the larger of 200 RPM and 8%. These are RPM observations, not proof that this app caused a reduction. A readback change from another controller triggers automatic recovery; the app does not repeatedly fight firmware.
 - **Both automatic** releases both requests. Closing the window or minimizing hides it in the tray and keeps fan control running. Use **Exit** in the tray menu or the settings menu's Exit command to restore the normal fan state, release both requests, and quit.
 - Double-click the fan tray icon, or launch Surface Fan again, to reopen the existing window.
+- The development build's **`SurfaceFan.exe` launcher** first opens the existing window. If the app is not running, it can reuse the exact, enabled startup task already approved for the current user. An approved task receives permission for that user to run it, without granting permission to change its action. Missing, disabled, or inaccessible tasks fall back to a normal UAC launch. The launcher does not enable startup or change Windows UAC policy.
 - **Start with Windows** is opt-in. Because fan control requires administrator rights, it uses a task for the current user's sign-in rather than the ordinary Startup folder. It starts in the tray with both fans automatic; manual RPM settings are not restored at sign-in.
 - **Check for updates** checks regular releases only. A compact in-app notice offers **Update and restart**; download progress, signature and checksum checks, silent installation, and relaunch happen in the app. Startup and daily checks never install automatically. Before replacement, the app releases fan requests and exits its watchdog normally. App updates require the installed edition; portable ZIP users still replace their files manually.
 
@@ -45,7 +45,7 @@ The app communicates through the installed Microsoft Surface Serial Hub driver. 
 
 | Configuration | Status |
 | --- | --- |
-| Surface Laptop Studio 2 with the exact driver below | Fan controls enabled after additional fan-response checks |
+| Surface Laptop Studio 2 with the exact driver and SAM firmware below | Development ceiling requests and experimental fan 2 stop, after configuration and coefficient checks |
 | Other Surface models or different driver builds | Compatibility diagnostics only; fan controls remain unavailable |
 
 Validated driver: **SurfaceSerialHubDriver 9.165.4.0**
@@ -54,7 +54,9 @@ Validated driver: **SurfaceSerialHubDriver 9.165.4.0**
 SHA-256: A9FB214F925EBCFEFD4119D0B31741AB7B04EAE312E99D100891AF508D8A6D11
 ```
 
-The app is a 64-bit Windows .NET Framework application and requires administrator permission to run. It is currently unsigned. Microsoft driver and firmware files are not included.
+Pinned SAM firmware: **13.101.139.0**, current UEFI revision **D00658B**, resource **FE8944FA-53E7-46B0-AE19-15BBAE2705D7**. The installed firmware image is also checked against SHA-256 `352A206D25F9D964DD83946126D5C7BA968F31944BBDDB569CD183272C9A471A`. Both fans' coefficients must match. Merely finding an old firmware file does not satisfy the current-device revision check.
+
+The app is a 64-bit Windows .NET Framework application. Its fan controller runs with administrator permission; the launcher itself runs at the user's normal privilege level. It is currently unsigned. Microsoft driver and firmware files are not included.
 
 Compatibility reports contain the product model, Windows version, process bitness, administrator status, and installed driver version/hash. They do not open the Surface device or send firmware commands. Serial numbers, usernames, computer names, personal paths, and device instance IDs are excluded. Review a report before posting it; saving one never uploads it automatically.
 
@@ -62,15 +64,19 @@ Compatibility reports contain the product model, Windows version, process bitnes
 
 Testing has been limited to one Surface Laptop Studio 2. Separate minimum-RPM requests were observed to raise one fan toward 3,300 RPM while the other remained near 3,000 RPM.
 
-Earlier experiments reached approximately 1,900–2,000 RPM after a global transition and also observed both fans stopping. **The later independent-control test did not reproduce low speed or stopping:** fan 1 remained near 3,000 RPM despite low/stop requests. Consequently, low-speed and stop controls remain experimental. A successful request transmission does not prove the requested RPM was reached. Fan numbers have not been mapped to physical left/right positions.
+Earlier experiments briefly reached approximately 1,900–2,000 RPM after a global transition and also observed both fans stopping. A later test using minimum-RPM requests did not reproduce independent low speed or stopping: fan 1 remained near 3,000 RPM. These observations do not establish a reliable 500 or 1,000 RPM control path. Fan numbers have not been mapped to physical left/right positions.
 
-The 11,000-RPM slider endpoint comes from the device's reported configuration; it has not been verified as an achievable physical speed. This app does not repair a rattling fan or another mechanical fault.
+On December 11, three bounded attempts sought a controlled 4,400 → approximately 3,720 → 4,400 RPM comparison. The first accepted and read back the acoustic override; all RPM readings remained zero. Two further attempts reasserted normal policy and added bounded CPU activity, but the baseline still remained zero, so they skipped the ceiling phase. Every probe confirmed recovery. **These trials do not establish physical regulation to a nonzero ceiling or a fixed RPM.** The previous 11,000-RPM endpoint has been replaced by the model range above.
+
+A later bounded stop test established a rotating baseline by requesting a 4,400 RPM minimum for both fans. Fan 2 measured approximately **4,355 RPM → 0 RPM → 4,343 RPM** when its acoustic override was set to **3** and then cleared. Zero RPM readings persisted for approximately **31 seconds**, while fan 1 remained near **4,361 RPM**. Fan 1's acoustic setting was unchanged; its 4,400 RPM minimum remained active throughout the comparison. Recovery restored the acoustic baseline and normal policy, and both minimum-clear commands were acknowledged. This demonstrates independent fan 2 stopping in that trial. It does not establish the same behavior with fan 1 automatic, indefinite stopping, or behavior during critical thermal conditions. The app clears the changed fan's old minimum before sending a ceiling or stop request, so its request sequence differs from the test's retained minimum.
+
+A successful command readback is separate from an observed RPM change. Firmware can resume a stopped fan or exceed a ceiling when its thermal policy requires it. This app does not repair a rattling fan or another mechanical fault.
 
 ## Temperature and recovery behavior
 
 v0.7.0 removes the app's arbitrary **45°C** and **baseline +5°C** restrictions and the associated forced 28% setting. Temperature readings are informational: the UI shows the highest available Surface sensor reading and its sensor number. These are not CPU core temperatures. If temperature reads fail, the UI reports that readings are unavailable and preserves the selected fan settings.
 
-A separate watchdog attempts to restore the normal fan state and request 3,000 RPM for both fans after abnormal app termination, roughly eight seconds without a heartbeat, or a transition lasting more than three seconds. Normal exit instead releases both minimum requests. The watchdog is a recovery mechanism, not a guarantee of cooling or successful hardware response. There is no application temperature cutoff in this release.
+A separate watchdog clears both acoustic ceilings and minimum requests and restores normal policy after abnormal termination or roughly eight seconds without a heartbeat. It verifies the parent executable and creation time before terminating an unresponsive writer, retains the app's single-instance mutex, and repeats recovery for at least 20 seconds after an abnormal exit. Recovery failures keep the gate closed and retry. Normal exit and updates clear requests and let the watchdog exit normally. A failed release immediately signals recovery. These mechanisms are not a guarantee of cooling or driver responsiveness. The application adds no temperature cutoff; the bounded research probes used separate trial-only limits.
 
 ## Build and test
 
@@ -81,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 .\test.ps1
 ```
 
-The application output is `dist\app\SurfaceFanControl.exe`. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
+Launch the development build with `dist\app\SurfaceFan.exe`; `SurfaceFanControl.exe` is its elevated controller. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
 
 ## Publishing signed updates
 
@@ -97,7 +103,7 @@ Installer packaging additionally requires Inno Setup 6 or 7. The script searches
 powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
 ```
 
-This produces `dist\SurfaceFan-0.11.0-Setup-x64.exe` with the default version.
+This produces `dist\SurfaceFan-0.12.1-Setup-x64.exe` with the development branch default version.
 
 Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
 

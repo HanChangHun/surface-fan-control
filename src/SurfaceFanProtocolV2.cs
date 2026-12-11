@@ -1,6 +1,6 @@
 // Surface Laptop Studio 2 transport, pinned to the locally verified driver.
-// GET: FAN 01,03,06,10; thermal 01,04 (read only).
-// SET: FAN 0B per-fan minimum; FAN 0F global state 2 pulse followed by state 1.
+// GET: FAN 01,03,06,0D,10; thermal 01,04 (read only).
+// SET: FAN 0C per-fan acoustic ceiling, 0B minimum release, 0F normal state.
 // No PWM, thermal writes, power-setting commands, or external driver installation.
 using System;
 using System.Collections.Generic;
@@ -19,6 +19,8 @@ using Microsoft.Win32.SafeHandles;
 
 internal static class DeviceGate {
     const string DriverHash="A9FB214F925EBCFEFD4119D0B31741AB7B04EAE312E99D100891AF508D8A6D11";
+    const string FirmwareHash="352A206D25F9D964DD83946126D5C7BA968F31944BBDDB569CD183272C9A471A";
+    const string FirmwareHardwareId=@"UEFI\RES_{fe8944fa-53e7-46b0-ae19-15bbae2705d7}&REV_D00658B";
     static readonly Guid SurfaceHubInterface = new Guid("99bbc337-05d6-4819-b648-39589febb93e");
     [StructLayout(LayoutKind.Sequential)] struct InterfaceData {
         public uint Size; public Guid ClassGuid; public uint Flags; public IntPtr Reserved;
@@ -76,6 +78,28 @@ internal static class DeviceGate {
         return false;
     }
 
+    internal static bool VerifiedFirmware(StringBuilder sb) {
+        int actual=0,driver=0;
+        using(var q=new ManagementObjectSearcher("SELECT HardwareID FROM Win32_PnPEntity WHERE Name='Surface System Aggregator'"))
+        using(var rows=q.Get())foreach(ManagementObject row in rows){
+            var ids=row["HardwareID"] as string[];
+            if(ids!=null)foreach(string id in ids)if(String.Equals(id,FirmwareHardwareId,StringComparison.OrdinalIgnoreCase)){actual++;break;}
+            row.Dispose();
+        }
+        using(var q=new ManagementObjectSearcher("SELECT DriverVersion FROM Win32_PnPSignedDriver WHERE DeviceName='Surface System Aggregator'"))
+        using(var rows=q.Get())foreach(ManagementObject row in rows){if(Convert.ToString(row["DriverVersion"])=="13.101.139.0")driver++;row.Dispose();}
+        if(actual!=1||driver!=1)return false;
+        string repository=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),@"System32\DriverStore\FileRepository");
+        foreach(string directory in Directory.GetDirectories(repository,"surfacesam.inf_amd64_*")){
+            string path=Path.Combine(directory,"SurfaceSAM_13.101.139.bin");if(!File.Exists(path))continue;
+            using(var file=File.OpenRead(path))using(var sha=SHA256.Create()){
+                string hash=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","");
+                if(hash==FirmwareHash){sb.AppendLine("SAM firmware: 13.101.139.0 / REV_D00658B");sb.AppendLine("SAM SHA256: "+hash);return true;}
+            }
+        }
+        return false;
+    }
+
 }
 internal static class FanProtocol {
     internal sealed class TemperatureSnapshot {
@@ -121,7 +145,7 @@ internal static class FanProtocol {
         }
     }
     internal static byte[] Request(byte command,byte instance) {
-        if(!((command==3 && instance==0)||((command==1 || command==6 || command==16) && instance>=1 && instance<=2)))
+        if(!((command==3 && instance==0)||((command==1 || command==6 || command==13 || command==16) && instance>=1 && instance<=2)))
             throw new ArgumentException("허용되지 않은 명령입니다. 허용된 FAN 조회만 지원합니다.");
         return new byte[]{5,1,instance,1,command,0,0};
     }
@@ -148,6 +172,38 @@ internal static class FanProtocol {
         if(instance<1 || instance>2 || (rpm<0 || rpm>11000))throw new ArgumentException("Fan/RPM out of verified range.");
         return new byte[]{5,1,instance,0,11,2,0,(byte)(rpm&255),(byte)(rpm>>8)};
     }
+    internal static byte[] AcousticRequest(byte instance,float value) {
+        if(instance<1||instance>2||Single.IsNaN(value)||Single.IsInfinity(value)||(value!=0&&!(instance==2&&value==3)&&(value<5||value>80)))
+            throw new ArgumentException("Fan/acoustic ceiling out of verified range.");
+        var request=new byte[]{5,1,instance,0,12,4,0,0,0,0,0};
+        Array.Copy(BitConverter.GetBytes(value),0,request,7,4);return request;
+    }
+    internal static void SetAcoustic(SafeFileHandle handle,byte instance,float value) {
+        if(poisoned&&value!=0)throw new InvalidOperationException("통신 상태 오류로 상한 요청을 차단했습니다.");
+        if(Exchange(handle,AcousticRequest(instance,value)).Length!=0)throw new InvalidDataException("Unexpected acoustic-ceiling response.");
+    }
+    internal static float ReadAcoustic(SafeFileHandle handle,byte instance) {
+        return ParseAcoustic(Query(handle,13,instance));
+    }
+    // The pinned firmware restores the current profile's exact float value.
+    // Profile table at 0x100894c0: unset0, Quiet25, Nominal30,
+    // Performance32, iGPU_Max40, Extreme/dGPU_Max45. Do not pin to30:
+    // Windows may select a different profile while the app is running.
+    internal static bool IsReleasedAcousticProfile(float value) {
+        return value==0f||value==25f||value==30f||value==32f||value==40f||value==45f;
+    }
+    internal static void VerifyAcousticReleased(SafeFileHandle handle,byte instance) {
+        // This recovery-only read remains available after a transport failure.
+        float value=ParseAcoustic(Exchange(handle,Request(13,instance)));
+        if(!IsReleasedAcousticProfile(value))
+            throw new InvalidDataException("팬 "+instance+"의 상한·정지 요청 해제를 확인하지 못했습니다.");
+    }
+    internal static float ParseAcoustic(byte[] data) {
+        if(data==null||data.Length!=4)throw new InvalidDataException("Invalid acoustic-ceiling response length.");
+        float value=BitConverter.ToSingle(data,0);
+        if(Single.IsNaN(value)||Single.IsInfinity(value)||value<0||value>80)throw new InvalidDataException("Invalid acoustic-ceiling response.");
+        return value;
+    }
     internal static byte[] StateRequest(byte state) {
         if(state!=1 && state!=2)throw new ArgumentException("Only normal/standby fan states are allowed.");
         return new byte[]{5,1,1,0,15,1,0,state};
@@ -156,7 +212,9 @@ internal static class FanProtocol {
         if(poisoned && state!=1)throw new InvalidOperationException("통신 오류로 정지 요청을 차단했습니다.");
         byte[] result=Exchange(h,StateRequest(state));if(result.Length!=0)throw new InvalidDataException("Unexpected state response.");
     }
-    internal static byte ReadState(SafeFileHandle h){byte[] b=Query(h,16,1);if(b.Length!=1||(b[0]!=1&&b[0]!=2))throw new InvalidDataException("Invalid fan state.");return b[0];}
+    // Restoration verification remains available after a failed/cancelled I/O;
+    // no new restrictive write is allowed while the transport is poisoned.
+    internal static byte ReadState(SafeFileHandle h){byte[] b=Exchange(h,Request(16,1));if(b.Length!=1||(b[0]!=1&&b[0]!=2))throw new InvalidDataException("Invalid fan state.");return b[0];}
     internal static byte[] ThermalRequest(byte command,byte instance){
         if(!((command==4 && instance==0)||(command==1 && instance>=1 && instance<=16)))throw new ArgumentException("Only known temperature reads allowed.");
         return new byte[]{3,1,instance,1,command,0,0};
@@ -209,6 +267,11 @@ internal static class FanProtocol {
         Action<bool> check=delegate(bool value){if(!value)throw new Exception("Self-test failed at "+checks);checks++;};
         check(BitConverter.ToString(Request(3,0))=="05-01-00-01-03-00-00");
         check(BitConverter.ToString(Request(1,2))=="05-01-02-01-01-00-00");
+        check(BitConverter.ToString(Request(13,2))=="05-01-02-01-0D-00-00");
+        check(BitConverter.ToString(AcousticRequest(2,25))=="05-01-02-00-0C-04-00-00-00-C8-41");
+        check(BitConverter.ToString(AcousticRequest(1,0))=="05-01-01-00-0C-04-00-00-00-00-00");
+        check(BitConverter.ToString(AcousticRequest(2,3))=="05-01-02-00-0C-04-00-00-00-40-40");
+        check(ParseAcoustic(BitConverter.GetBytes(25f))==25);
         check(ParseCount(new byte[]{2})==2);check(ParseRpm(new byte[]{0x88,0x13})==5000);check(ParseRpm(new byte[]{0,0})==0);
         check(ParseTemperature(BitConverter.GetBytes((ushort)3123))==39.2);
         check(ParseTemperature(BitConverter.GetBytes((ushort)3181))==45.0);
@@ -220,7 +283,11 @@ internal static class FanProtocol {
         reject(()=>ParseCount(new byte[0]));reject(()=>ParseCount(new byte[]{0}));reject(()=>ParseCount(new byte[]{255}));
         reject(()=>ParseRpm(new byte[]{1}));reject(()=>ParseRpm(new byte[]{255,255}));
         reject(()=>ParseTemperature(new byte[]{1}));reject(()=>ParseTemperature(new byte[]{255,255}));
-        check(rejected==12);check(Marshal.SizeOf(typeof(Overlapped))==(IntPtr.Size==8?32:20));
-        return "PASS: packet layout, read-only allowlist (including rejection of setters), response validation, OVERLAPPED layout. No device calls.";
+        reject(()=>AcousticRequest(0,25));reject(()=>AcousticRequest(3,25));reject(()=>AcousticRequest(1,-1));reject(()=>AcousticRequest(1,1));reject(()=>AcousticRequest(1,81));
+        reject(()=>AcousticRequest(1,Single.NaN));reject(()=>AcousticRequest(1,Single.PositiveInfinity));
+        reject(()=>AcousticRequest(1,3));reject(()=>AcousticRequest(2,1));reject(()=>AcousticRequest(2,4));
+        reject(()=>ParseAcoustic(new byte[3]));reject(()=>ParseAcoustic(BitConverter.GetBytes(Single.NaN)));reject(()=>ParseAcoustic(BitConverter.GetBytes(Single.PositiveInfinity)));reject(()=>ParseAcoustic(BitConverter.GetBytes(-1f)));
+        check(rejected==26);check(Marshal.SizeOf(typeof(Overlapped))==(IntPtr.Size==8?32:20));
+        return "PASS: packet layout, read-only query allowlist, acoustic-ceiling/clear packets, finite response validation, invalid inputs, OVERLAPPED layout. No device calls.";
     }
 }

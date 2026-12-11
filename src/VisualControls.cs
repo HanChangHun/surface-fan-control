@@ -97,7 +97,7 @@ internal sealed class UiButton : Button {
 internal sealed class FanModeSwitch : CheckBox {
     bool? mouseSelection;
     internal FanModeSwitch() {
-        AutoCheck = false; Checked = true; Text = "자동 / 최소 RPM";
+        AutoCheck = false; Checked = true; Text = "자동 / 최대 RPM";
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = UiPalette.Card; ForeColor = UiPalette.Text; Font = new Font("Segoe UI", 8.5f);
         Cursor = Cursors.Hand; TabStop = true; Size = new Size(238, 36);
@@ -123,7 +123,7 @@ internal sealed class FanModeSwitch : CheckBox {
         Color selected = Enabled ? UiPalette.Accent : UiPalette.Muted;
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
         TextRenderer.DrawText(g, "자동", Font, new Rectangle(0, 0, Width / 2, Height), Checked ? selected : UiPalette.Muted, flags);
-        TextRenderer.DrawText(g, "최소 RPM", Font, new Rectangle(Width / 2, 0, Width - Width / 2, Height), !Checked ? selected : UiPalette.Muted, flags);
+        TextRenderer.DrawText(g, "최대 RPM", Font, new Rectangle(Width / 2, 0, Width - Width / 2, Height), !Checked ? selected : UiPalette.Muted, flags);
         if (Focused && ShowFocusCues) UiPalette.Outline(g, UiPalette.Accent, new RectangleF(.5f, .5f, Width - 1, Height - 1), 9 * s);
     }
 }
@@ -213,10 +213,12 @@ internal sealed class FanPanel : Panel {
 
     internal FanPanel(int fan) {
         this.fan = fan; Size = new Size(576, 144); BackColor = UiPalette.Window;
+        Slider.Minimum = fan == 2 ? 0 : 1;
+        Slider.Value = fan == 2 ? 0 : 18;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        AutoBox.AccessibleName = "팬 " + fan + " 자동 또는 최소 RPM";
-        Slider.AccessibleName = "팬 " + fan + " 최소 RPM 요청";
-        hints.SetToolTip(AutoBox, "자동: 최소 RPM 요청 해제\n최소 RPM: 하한 요청 · 고정 속도나 상한이 아닙니다.");
+        AutoBox.AccessibleName = "팬 " + fan + " 자동 또는 최대 RPM";
+        Slider.AccessibleName = "팬 " + fan + " 최대 RPM 요청";
+        hints.SetToolTip(AutoBox, "자동: 펌웨어 자동 제어\n최대 RPM: 상한 요청 · 더 낮게 돌 수 있으며, 펌웨어 판단으로 초과할 수 있습니다.");
         Controls.AddRange(new Control[] { AutoBox, Slider });
         AutoBox.CheckedChanged += delegate { Preview(); };
         Slider.ValueChanged += delegate { Preview(); };
@@ -232,7 +234,7 @@ internal sealed class FanPanel : Panel {
     internal void Preview() {
         Slider.Enabled = !AutoBox.Checked;
         Slider.Visible = !AutoBox.Checked;
-        hints.SetToolTip(Slider, Slider.Value == 0 ? "최소 RPM 요청을 해제합니다. 정지 명령이 아닙니다." : "최소 " + (Slider.Value * 110).ToString("N0") + " RPM 요청\n실제 속도는 펌웨어 판단에 따라 더 높을 수 있습니다.");
+        hints.SetToolTip(Slider, Slider.Value == 0 ? "팬 2 정지 요청 · 시험 기능\n다른 팬은 변경하지 않습니다. 펌웨어 판단에 따라 다시 돌 수 있습니다." : "최대 " + FanController.ToRpm(Slider.Value).ToString("N0") + " RPM 요청\n더 낮게 돌 수 있고, 펌웨어 판단에 따라 요청을 넘을 수 있습니다.");
         Invalidate();
     }
     internal void Actual(int value) { if (rpm == value) return; rpm = value; Invalidate(); }
@@ -260,7 +262,7 @@ internal sealed class FanPanel : Panel {
         TextRenderer.DrawText(g, value, numberFont, new Point((int)(17 * s), (int)(46 * s)), Enabled ? UiPalette.Text : UiPalette.Muted, normal);
         TextRenderer.DrawText(g, "RPM", unitFont, new Point((int)(21 * s) + numberSize.Width, (int)(79 * s)), UiPalette.Muted, normal);
         if (!AutoBox.Checked) {
-            string request = Slider.Value == 0 ? "0% · 하한 해제" : Slider.Value + "% · " + (Slider.Value * 110).ToString("N0") + " RPM 요청";
+            string request = Slider.Value == 0 ? "정지 요청" : FanController.ToRpm(Slider.Value).ToString("N0") + " RPM 이하";
             int left = (int)(232 * s), available = Width - left - (int)(20 * s);
             int observedWidth = observation.Length == 0 ? 0 : TextRenderer.MeasureText(g, observation, unitFont, new Size(Int32.MaxValue, Int32.MaxValue), normal).Width;
             int requestWidth = available - (observedWidth == 0 ? 0 : observedWidth + (int)(12 * s));
