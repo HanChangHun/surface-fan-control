@@ -49,4 +49,24 @@ That timer initiates captures; capture completion selects which fan's cached RPM
 - A zero response must not be counted as successful stopping or successful ceiling control. Nonzero responses also remain observations rather than a guarantee of freshness or precise regulation.
 - Further control claims require reliable observations under the relevant combination of fan modes. Repeating the same low minimum request cannot resolve the feedback ambiguity.
 
+## Additional control-path audit, December 11, 2026
+
+This audit looked for alternatives to repeating the unsuccessful low minimum-RPM request. It used public implementations, installed driver metadata, and offline firmware analysis. It did not send fan commands or change fan settings.
+
+| Candidate | Evidence | Result for this device |
+| --- | --- | --- |
+| Another Windows Surface controller | [Rivarise/surface-control](https://github.com/Rivarise/surface-control/blob/main/docs/research.md) documents SLS2 development-device testing, but its public fan control is a minimum-RPM request. It explicitly distinguishes that request from a target or ceiling. | No independently verified 500/1,000 RPM path to adopt. |
+| Linux fixed-speed UI | [hammedrz/surface-fan-control](https://github.com/hammedrz/surface-fan-control) uses the minimum request and reports testing on Surface Pro 8. | A fixed slider value does not establish a fixed physical speed; SLS2 is not its tested model. |
+| Legacy Surface EC controller | [Allgamerhs/SurfaceFanControl](https://github.com/Allgamerhs/SurfaceFanControl) supports control on the 2013 Surface Pro's ITE controller, with other models limited to monitoring. | The older model's control backend is not an SLS2 backend. |
+| Other SMF acoustic and ramp commands | Installed SurfaceSmfClient 8.163.8.0 contains sones-command names. The [public Windows-client analysis](https://github.com/larsschellhas/linux-surface-power/blob/main/docs/research/11-fan-charging.md) maps these cross-device commands, but the SLS2 policy uses minimum RPM, SPL ceiling, profile, and global state outputs. | In the exact installed SAM image, the FAN dispatcher has **no handlers for `0x14–0x16` or `0x19–0x1D`**. These names are not evidence of SLS2 support. |
+| Standard Windows WMI fan setter | No `Win32_Fan` instances were found on this machine; Microsoft documents [`Win32_Fan.SetSpeed`](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-fan#methods) as not implemented. | No alternative RPM setter through that class. |
+| Standard ACPI fine-grained fan control | The [public SLS2 ACPI dump](https://github.com/linux-surface/acpidumps/tree/master/surface_laptop_studio_2) has a `SAM FAN` object in `ssdt6.dsl`. A search of its DSDT and SSDTs found no `_FSL`, `_FIF`, `_FPS`, or `_FST` fan methods. | That public dump does not expose the standard fine-grained fan path. This is evidence about that dump, not proof about every firmware version or private interface. |
+| A newer SAM firmware | The [official SLS2 update history](https://support.microsoft.com/en-us/surface/updates/surface-laptop-studio-2-update-history) lists SAM 13.101.139.0 in June 2026 and no later SAM version as checked on December 11. | The machine already has that SAM version; no newer listed SAM update supplies a demonstrated low-speed fix. |
+
+For the offline dispatcher check, the extracted image was verified against the installed firmware capsule. At `0x100c6636` the dispatcher reads the command ID. Its ordinary cases are `0x01–0x09` and `0x0B–0x13`; at `0x100c6696` it moves on to the separate high-ID comparisons. The absent sones/ramp IDs take the default return at `0x100c66aa`. No unsupported commands were sent to test this.
+
+The current machine's ACPI tables were also checked using the read-only Windows firmware-table APIs and existing `HKLM\HARDWARE\ACPI` cache. The API enumerated 12 SSDTs; the cache supplied 12 unique SSDTs plus one DSDT, all with valid lengths and checksums. None contained the AML names `_FSL`, `_FIF`, `_FPS`, or `_FST`. `FAN0` was present in `SsdtSurf`. This closes the standard fan-method candidate for the captured tables, while leaving private interfaces and any later dynamically loaded tables outside the claim. No AML methods were evaluated, and the raw tables remain local and excluded from the repository.
+
+These checks narrow the available software paths. They do **not** establish that 3,000 RPM is a physical minimum, that future firmware could never support lower speeds, or that 500/1,000 RPM is now implemented. A useful next control experiment requires a distinct supported control mechanism and a way to distinguish fresh tachometer measurements from cached responses; resending the same low minimum request does not provide either.
+
 Only summarized findings are included here. Proprietary driver/firmware images, personal runtime logs, and device identifiers are not distributed with this report.
