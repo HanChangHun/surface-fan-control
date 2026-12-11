@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.10.0"
+  #define AppVersion "0.11.0"
 #endif
 #ifndef AppSource
   #define AppSource "..\dist\app"
@@ -62,6 +62,7 @@ korean.SetupAppRunningError=%1이 실행 중입니다. 트레이 메뉴에서 '�
 [Files]
 Source: "{#AppSource}\SurfaceFanControl.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\SurfaceFanStartupCleanup.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSource}\SurfaceFanUpdater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\surface-fan.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppSource}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion

@@ -2,21 +2,21 @@
 
 <img src="assets/surface-fan-256.png" alt="Surface Fan icon" width="80" height="80">
 
-Experimental per-fan controls for Surface devices on Windows. **v0.10.0 is a prerelease.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support.
+Per-fan minimum-RPM requests for Surface devices on Windows. **v0.11.0 is a regular release with signed in-app updates.** Fan controls currently support one validated Surface Laptop Studio 2 configuration; other models can save a read-only compatibility report to help expand support. Fixed RPM and maximum-RPM control are not supported.
 
-**[Download v0.10.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.10.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
+**[Download v0.11.0](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.11.0)** · [All releases](https://github.com/HanChangHun/surface-fan-control/releases) · [Report compatibility](https://github.com/HanChangHun/surface-fan-control/issues/new?template=compatibility.yml)
 
-GitHub's `/releases/latest` link may omit prereleases. Use the versioned download link above.
+Future regular releases can be downloaded, verified, installed, and restarted from the app without opening a browser.
 
 ## 한국어 빠른 시작
 
-1. [v0.10.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.10.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
+1. [v0.11.0 릴리스](https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.11.0)에서 설치 파일 또는 휴대용 ZIP을 받습니다. ZIP은 압축을 풀고 `SurfaceFanControl.exe`를 실행합니다.
 2. 앱 실행에는 관리자 권한이 필요합니다. 현재 배포 파일은 코드 서명이 없는 실험 버전입니다.
 3. 팬마다 **자동 / 최소 RPM**을 선택합니다. **0~100 슬라이더**는 최소 RPM을 요청하며, 고정 속도나 상한이 아닙니다. 요청 RPM과 실제 RPM을 함께 확인하세요.
 4. **0%는 하한 해제**입니다. 정지를 의미하지 않습니다. 일반 슬라이더 조작은 다른 팬에 명령을 보내거나 두 팬의 상태를 전환하지 않습니다. **고급 → 두 팬 정지 시도 · 실험**만 두 팬의 상태를 잠시 전환하고 기존 요청을 다시 보냅니다. 정지 유지는 보장되지 않습니다.
 5. 설정 메뉴의 **고급 → 진단 저장**으로 호환성 제보용 자료를 만들 수 있습니다. 지원하지 않는 기종에서도 이 기능을 사용할 수 있습니다. 파일은 자동 전송되지 않습니다.
 6. X 버튼과 최소화는 트레이로 숨깁니다. 완전히 닫으려면 설정 메뉴 또는 트레이의 **종료**를 선택하세요. 자동 시작은 기본적으로 꺼져 있으며 체크해서 켤 수 있습니다.
-7. 설정 메뉴의 **업데이트 확인**은 공개 GitHub 릴리스를 확인합니다. 새 버전이 있으면 다운로드 페이지를 열 수 있으며, 자동 설치는 하지 않습니다.
+7. 새 버전이 있으면 앱 안의 **업데이트 및 재시작**을 누르세요. 다운로드·서명 검증·설치·재실행이 이어지며 GitHub나 설치 EXE를 직접 열 필요가 없습니다. 실행 5초 뒤와 이후 하루마다 조용히 확인하고, 설정의 **업데이트 확인**으로 직접 확인할 수도 있습니다. 설치는 버튼을 눌렀을 때만 시작합니다.
 
 v0.7.0에서는 임의로 넣었던 **45°C 및 시작 온도 대비 +5°C 제한을 제거**했습니다. Surface 센서 온도는 참고용이며 CPU 코어 온도가 아닙니다. 이 앱은 팬의 기계적인 떨림이나 고장을 수리하지 않습니다.
 
@@ -37,7 +37,7 @@ Compact dark interface with controls first. The preview uses sample readings.
 - **Both automatic** releases both requests. Closing the window or minimizing hides it in the tray and keeps fan control running. Use **Exit** in the tray menu or the settings menu's Exit command to restore the normal fan state, release both requests, and quit.
 - Double-click the fan tray icon, or launch Surface Fan again, to reopen the existing window.
 - **Start with Windows** is opt-in. Because fan control requires administrator rights, it uses a task for the current user's sign-in rather than the ordinary Startup folder. It starts in the tray with both fans automatic; manual RPM settings are not restored at sign-in.
-- **Check for updates** checks this repository's public GitHub releases, including prereleases. It can open the new release page; it does not download or install updates automatically. Exit the app from the tray before running an updated installer.
+- **Check for updates** checks regular releases only. A compact in-app notice offers **Update and restart**; download progress, signature and checksum checks, silent installation, and relaunch happen in the app. Startup and daily checks never install automatically. Before replacement, the app releases fan requests and exits its watchdog normally. App updates require the installed edition; portable ZIP users still replace their files manually.
 
 The app communicates through the installed Microsoft Surface Serial Hub driver. **PawnIO is not required.** It does not change CPU performance, Windows power profiles, or firmware temperature limits.
 
@@ -83,6 +83,12 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 The application output is `dist\app\SurfaceFanControl.exe`. Self-tests check software behavior without issuing fan commands; they do not establish hardware compatibility.
 
+## Publishing signed updates
+
+Regular releases include the installer, portable ZIP, checksums, `update.json`, and `update.sig`. The application embeds an RSA-2048 public key; the detached signature covers the exact manifest bytes and its installer version, URL, size, and SHA-256. Invalid signatures or payloads are rejected before installation. This update signature is separate from Windows Authenticode; the executable remains unsigned by a public Windows certificate.
+
+The signing key lives outside the repository at `%LOCALAPPDATA%\SurfaceFanRelease\update-signing-key.xml`. Back it up privately; do not commit it or generate a replacement for an existing update channel. After building an installer, run `packaging\sign-update.ps1 -Installer <installer-path> -Version <version>`, then upload both metadata files with the matching release assets. CI builds and tests do not need the private key.
+
 The checked-in app icon is available as SVG, PNG and a multiresolution Windows ICO in `assets`. To regenerate it, run `python assets/generate_icon.py` with Pillow installed. Normal application builds use the existing ICO and do not require Python.
 
 Installer packaging additionally requires Inno Setup 6 or 7. The script searches common installation locations and `PATH`; use `-CompilerPath` to specify another `ISCC.exe` location.
@@ -91,7 +97,7 @@ Installer packaging additionally requires Inno Setup 6 or 7. The script searches
 powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1 -AppSource .\dist\app -OutputRoot .\dist
 ```
 
-This produces `dist\SurfaceFan-0.10.0-Setup-x64.exe` with the default version.
+This produces `dist\SurfaceFan-0.11.0-Setup-x64.exe` with the default version.
 
 Use the release's SHA-256 checksum file to verify downloaded assets. Build outputs and personal runtime logs are not part of the source repository.
 

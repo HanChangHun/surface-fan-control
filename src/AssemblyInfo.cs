@@ -3,5 +3,5 @@ using System.Reflection;
 [assembly: AssemblyDescription("Experimental per-fan control for supported Microsoft Surface devices")]
 [assembly: AssemblyCompany("HanChangHun")]
 [assembly: AssemblyProduct("Surface Fan")]
-[assembly: AssemblyVersion("0.10.0.0")]
-[assembly: AssemblyFileVersion("0.10.0.0")]
+[assembly: AssemblyVersion("0.11.0.0")]
+[assembly: AssemblyFileVersion("0.11.0.0")]

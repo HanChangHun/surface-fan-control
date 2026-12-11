@@ -13,13 +13,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml;
 
-internal sealed class UpdateInfo {
-    internal Version Version;
-    internal string Url;
-}
-
-// Opt-in local logon task and manual, read-only public release check.
-// No passwords, drivers, OS security changes, or automatic software installation.
+// Opt-in current-user logon task and owned-task cleanup.
 internal static class DesktopIntegration {
     internal const string TaskPrefix = "SurfaceFan-";
     internal const string TaskSource = "HanChangHun.SurfaceFan.AutoStart.v1";
@@ -164,67 +158,13 @@ internal static class DesktopIntegration {
         if (IsAutoStartEnabled() != enabled) throw new InvalidOperationException("자동 시작 설정을 다시 확인하지 못했습니다.");
     }
 
-    [DataContract]
-    sealed class ReleaseMetadata {
-        [DataMember(Name = "tag_name")] public string Tag { get; set; }
-        [DataMember(Name = "html_url")] public string Url { get; set; }
-        [DataMember(Name = "draft")] public bool Draft { get; set; }
-    }
-    static bool TryRelease(string tag, string url, out Version version) {
-        version = null;
-        if (tag == null || !Regex.IsMatch(tag, @"\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z", RegexOptions.CultureInvariant)) return false;
-        if (!Version.TryParse(tag.Substring(1), out version)) return false;
-        Uri uri;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0) return false;
-        return String.Equals(uri.AbsoluteUri, ReleasePrefix + tag, StringComparison.OrdinalIgnoreCase);
-    }
-    static UpdateInfo SelectRelease(Stream json) {
-        var serializer = new DataContractJsonSerializer(typeof(ReleaseMetadata[]));
-        var releases = (ReleaseMetadata[])serializer.ReadObject(json);
-        UpdateInfo selected = null;
-        if (releases == null) return null;
-        foreach (ReleaseMetadata release in releases) {
-            Version version;
-            if (release == null || release.Draft || !TryRelease(release.Tag, release.Url, out version)) continue;
-            if (selected == null || version > selected.Version) selected = new UpdateInfo { Version = version, Url = release.Url };
-        }
-        return selected;
-    }
-    internal static Task<UpdateInfo> CheckForUpdatesAsync() {
-        return Task.Run(delegate {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            var request = (HttpWebRequest)WebRequest.Create(ReleaseApi);
-            request.Method = "GET"; request.AllowAutoRedirect = false; request.Timeout = 15000; request.ReadWriteTimeout = 15000;
-            request.UserAgent = "SurfaceFan/" + typeof(DesktopIntegration).Assembly.GetName().Version;
-            request.Accept = "application/vnd.github+json";
-            using (var response = (HttpWebResponse)request.GetResponse()) {
-                if (response.StatusCode != HttpStatusCode.OK || response.ContentLength > 1048576) throw new InvalidDataException("업데이트 응답을 확인하지 못했습니다.");
-                using (Stream input = response.GetResponseStream()) using (var copy = new MemoryStream()) {
-                    var buffer = new byte[8192]; int count;
-                    while ((count = input.Read(buffer, 0, buffer.Length)) > 0) {
-                        if (copy.Length + count > 1048576) throw new InvalidDataException("업데이트 응답이 너무 큽니다.");
-                        copy.Write(buffer, 0, count);
-                    }
-                    copy.Position = 0; return SelectRelease(copy);
-                }
-            }
-        });
-    }
-
     internal static string SelfTest() {
-        const string example = "[{\"tag_name\":\"v0.7.1\",\"html_url\":\"https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.7.1\",\"draft\":false},{\"tag_name\":\"v9.0.0\",\"html_url\":\"https://github.com/HanChangHun/surface-fan-control/releases/tag/v9.0.0\",\"draft\":true},{\"tag_name\":\"v0.8.0\",\"html_url\":\"https://github.com/HanChangHun/surface-fan-control/releases/tag/v0.8.0\",\"draft\":false},{\"tag_name\":\"v10.0.0\",\"html_url\":\"https://github.com/other/repository/releases/tag/v10.0.0\",\"draft\":false}]";
-        using (var data = new MemoryStream(Encoding.UTF8.GetBytes(example))) {
-            UpdateInfo selected = SelectRelease(data);
-            if (selected == null || selected.Version != new Version(0, 8, 0)) throw new Exception("Release selection self-test failed.");
-        }
-        Version ignored;
-        if (TryRelease("v01.2.3", ReleasePrefix + "v01.2.3", out ignored) || TryRelease("v1.2.3-beta", ReleasePrefix + "v1.2.3-beta", out ignored) || TryRelease("v1.2.3", "https://github.com.evil.test/HanChangHun/surface-fan-control/releases/tag/v1.2.3", out ignored) || TryRelease("v1.2.3", ReleasePrefix + "v1.2.3?redirect=1", out ignored)) throw new Exception("Release validation self-test failed.");
         const string testSid = "S-1-5-21-111-222-333-1001", testPath = @"C:\SurfaceFan\SurfaceFanControl.exe";
         string xml = "<Task xmlns=\"" + TaskNamespace + "\"><RegistrationInfo><Source>" + TaskSource + "</Source></RegistrationInfo><Principals><Principal><UserId>" + testSid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals><Triggers><LogonTrigger><UserId>" + testSid + "</UserId></LogonTrigger></Triggers><Actions><Exec><Command>" + testPath + "</Command><Arguments>--background</Arguments></Exec></Actions></Task>";
         if (!OwnsTask(xml, testSid, testPath) || OwnsTask(xml.Replace(TaskSource, "Other.App"), testSid, testPath) || OwnsTask(xml.Replace("--background", "--other"), testSid, testPath) || OwnsTask(xml, testSid, @"C:\Other\SurfaceFanControl.exe") || OwnsTask(xml, "S-1-5-21-111-222-333-1002", testPath)) throw new Exception("Task ownership self-test failed.");
         var security = new RawSecurityDescriptor(TaskSecurity(testSid));
         var userAce = (CommonAce)security.DiscretionaryAcl[2];
         if (userAce.SecurityIdentifier.Value != testSid || (userAce.AccessMask & 0x10000) == 0 || (userAce.AccessMask & (0x40000 | 0x2 | 0x4)) != 0) throw new Exception("Task cleanup permission self-test failed.");
-        return "PASS: release selection, draft exclusion, strict version/repository URL validation and task ownership. No network or task writes.";
+        return "PASS: task ownership and cleanup permissions. No task writes.";
     }
 }
